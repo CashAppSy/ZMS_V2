@@ -714,7 +714,7 @@ test('sign-in returns while the audit write is pending and attributes it to the 
   completeAudit();
   await new Promise(resolve=>setImmediate(resolve));
   const event=documents.get('zms_account_events/page-id');
-  assert.equal(event.actor,'New User');assert.equal(event.actorUid,'new-user');assert.equal(event.actorRole,'member');assert.equal(event.target,'new@example.com');
+  assert.equal(event.actor,'New User');assert.equal(event.actorId,null);assert.equal(event.actorUid,'new-user');assert.equal(event.actorRole,'member');assert.equal(event.target,'new@example.com');
  } finally {
   completeAudit();
   await close();

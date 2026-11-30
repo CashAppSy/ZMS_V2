@@ -618,7 +618,7 @@
         at: now(), updatedAt: now(), ts: Date.now(),
         kind: kind,
         actor: idn.user ? (idn.user.name || idn.user.username || idn.user.email || "") : "",
-        actorId: idn.user ? idn.user.id : null,
+        actorId: (idn.user && idn.user.id) || null,
         actorUid: idn.cloudUid || null,
         actorRole: idn.role || null,
         target: target || null,

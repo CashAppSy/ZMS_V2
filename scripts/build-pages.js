@@ -31,7 +31,9 @@ try {
   const bundleName = `js/app-${version}.js`;
   fs.writeFileSync(path.join(staging, bundleName), bundle);
 
-  const hostedHtml = (github ? html.replace("<html ", '<html data-zms-github-pages="true" ') : html).replace(/ http:\/\/(?:localhost|127\.0\.0\.1):(?:8085|9099)\b/g, "");
+  const hostedHtml = (github
+    ? html.replace("<html ", '<html data-zms-github-pages="true" ').replace("frame-ancestors 'none'; ", "")
+    : html).replace(/ http:\/\/(?:localhost|127\.0\.0\.1):(?:8085|9099)\b/g, "");
   const scriptStart = scripts[0].index;
   const lastScript = scripts.at(-1);
   const scriptEnd = lastScript.index + lastScript[0].length;
