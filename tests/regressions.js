@@ -1356,3 +1356,100 @@ test('GitHub Pages isolates its Firebase project and workspace from older apps o
   assert.equal((await c.PMS.storage.load()).tasks[0].id, 'new');
   assert.equal(JSON.parse(c.localStorage.getItem('pms-data')).tasks[0].id, 'legacy-fallback');
 });
+
+test('verified startup skips activity and uses server-verified deltas on repeat visits', async () => {
+ const {c,p,documents,queries,control,close}=await syncFixture();
+ try {
+  c.sessionStorage=c.localStorage;
+  p.cloudConfig.conserveCloudReads=true;
+  documents.set('zms_auth_users/admin',{role:'admin',active:true});
+  documents.set('zms_meta/state',{updatedAt:'1',syncJournal:{clock:'1',revision:'a',batches:[]}});
+  documents.set('zms_tasks/t',{id:'t',title:'Cloud'});
+  queries.length=0;
+  assert.equal(await p.cloudsync.loadConfirmedWorkspace(),true);
+  assert.ok(queries.some(([name])=>name==='zms_tasks'));
+  assert.ok(!queries.some(([name])=>name==='zms_activities'));
+  queries.length=0;
+  p.store.data.tasks[0].title='Local only';
+  assert.equal(await p.cloudsync.loadConfirmedWorkspace(),true);
+  assert.equal(p.store.data.tasks[0].title,'Cloud');
+  assert.equal(queries.length,0);
+  documents.delete('zms_tasks/t');
+  documents.set('zms_meta/state',{updatedAt:'2',syncJournal:{clock:'2',revision:'b',batches:[{previous:'a',revision:'b',changes:{tasks:['t']}}]}});
+  assert.equal(await p.cloudsync.loadConfirmedWorkspace(),true);
+  assert.equal(p.store.data.tasks.length,0);
+  assert.equal(queries.length,0);
+  control.beforeRead=key=>{if(key==='zms_meta/state') throw new Error('offline');};
+  assert.equal(await p.cloudsync.loadConfirmedWorkspace(),false);
+ } finally {await close();}
+});
+
+test('notification scan skips an unchanged hour and rechecks at the next UTC date', async () => {
+ const {cycle}=await import('../workers/notifications/index.mjs');
+ let checkpoint=null, scans=0;
+ const db={
+  get:async path=>path==='zms_meta/state'?{updateTime:'stable'}:path.endsWith('checkpoint')?checkpoint:null,
+  list:async()=>{scans++;return [];},
+  checkpoint:async(path, prior, state, scan)=>{checkpoint={state,scan};}
+ };
+ await cycle(db,new Date('2026-11-30T22:00Z'));
+ await cycle(db,new Date('2026-11-30T23:00Z'));
+ assert.equal(scans,2);
+ await cycle(db,new Date('2026-12-01T00:00Z'));
+ assert.equal(scans,4);
+});
+
+test('notification delivery looks up assigned accounts and their devices without listing entire collections', async () => {
+ const {processEvents}=await import('../workers/notifications/index.mjs');
+ const time='2026-11-30T12:00:00Z';
+ const event={id:'event',taskId:'task',kind:'statusChanged',createdAt:time,task:{
+  title:'Task 77',status:'done',projectId:'pillar',assignees:['assigned'],createdByCloudUid:'author'
+ }};
+ const lookups=[],pushed=[];
+ const db={
+  pendingEvents:async()=>[event],
+  getMany:async paths=>{
+   lookups.push(paths);
+   return paths[0]==='zms_projects/pillar'?[{id:'pillar',managerId:'owner'}]:[{id:'author',active:true}];
+  },
+  matching:async(collection,field,values)=>{
+   lookups.push([collection,field,...values]);
+   return field==='personId'?[{id:'member',personId:'assigned'},{id:'manager',personId:'owner',role:'manager'}]:[{id:'device',uid:'member'}];
+  },
+  createInboxItems:async items=>{
+   assert.deepEqual(items.map(i=>i.uid).sort(),['author','manager','member']);
+   assert.ok(items.every(i=>i.value.status==='done'));
+   return items;
+  },
+  push:async id=>pushed.push(id),
+  acknowledgeEvents:async rows=>assert.deepEqual(rows,[event])
+ };
+ await processEvents(db,new Date(time));
+ assert.deepEqual(lookups,[
+  ['zms_projects/pillar'],['zms_auth_users/author'],
+  ['zms_auth_users','personId','assigned','owner'],['zms_notification_devices','uid','author','member','manager']
+ ]);
+ assert.deepEqual(pushed,['device']);
+});
+
+test('notification scan reads only changed tasks and falls back when journal history is incomplete', async () => {
+ const {cycle}=await import('../workers/notifications/index.mjs');
+ let checkpoint=null, scans=0;
+ let workspace={updateTime:'1',updatedAt:'1',syncJournal:{clock:'1',revision:'a',batches:[]}};
+ const lookups=[];
+ const db={
+  get:async path=>path==='zms_meta/state'?workspace:path.endsWith('checkpoint')?checkpoint:null,
+  list:async()=>{scans++;return [];},
+  getMany:async paths=>{lookups.push(paths);return [{id:'task',title:'Saved task'}];},
+  checkpoint:async(path, prior, state, scan, snapshot)=>{checkpoint={state,scan,snapshot};}
+ };
+ await cycle(db,new Date('2026-11-30T12:00Z'));
+ workspace={updateTime:'2',updatedAt:'2',syncJournal:{clock:'2',revision:'b',batches:[{previous:'a',revision:'b',changes:{tasks:['task'],activities:['entry']}}]}};
+ await cycle(db,new Date('2026-11-30T13:00Z'));
+ assert.equal(scans,2);
+ assert.deepEqual(lookups,[['zms_tasks/task']]);
+ assert.equal(JSON.parse(checkpoint.snapshot).tasks[0].title,'Saved task');
+ workspace={updateTime:'3',updatedAt:'3',syncJournal:{clock:'3',revision:'d',batches:[{previous:'c',revision:'d',changes:{tasks:['task']}}]}};
+ await cycle(db,new Date('2026-11-30T14:00Z'));
+ assert.equal(scans,4);
+});

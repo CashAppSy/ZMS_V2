@@ -168,16 +168,17 @@
     });
   }
 
-  function deltaChanges(state) {
+  function deltaChanges(state, baselineRevision) {
+    var knownRevision = baselineRevision || journalRevision;
     var journal = state.syncJournal;
-    if (!journalRevision || !journal || journal.clock !== state.updatedAt || !Array.isArray(journal.batches)) return null;
-    if (journal.revision === journalRevision) return {};
+    if (!knownRevision || !journal || journal.clock !== state.updatedAt || !Array.isArray(journal.batches)) return null;
+    if (journal.revision === knownRevision) return {};
     if (journal.batches.length > 20 || journal.batches.some(function (batch) {
       return !batch || typeof batch.revision !== "string" || !batch.changes || Object.keys(batch.changes).some(function (cname) {
         return !Array.isArray(batch.changes[cname]) || batch.changes[cname].some(function (id) { return typeof id !== "string" || !id || id.indexOf("/") !== -1; });
       });
     })) return null;
-    var revision = journalRevision, found = false, changes = {};
+    var revision = knownRevision, found = false, changes = {};
     journal.batches.forEach(function (batch) {
       if (batch.previous !== revision) return;
       found = true; revision = batch.revision;
@@ -190,23 +191,25 @@
     return found && revision === journal.revision ? changes : null;
   }
 
-  function readDelta(changes, remoteUpdated) {
+  function readDelta(changes, remoteUpdated, base, read) {
     var obj = { schemaVersion: PMS.schema.VERSION, meta: { updatedAt: remoteUpdated } };
     // Rebuild from acknowledged remote baselines, never from pending local edits.
-    COLLECTIONS.forEach(function (cname) {
+    var collections = COLLECTIONS.filter(function (name) { return !conserveCloudReads() || name !== "activities"; });
+    collections.forEach(function (cname) {
+      if (base) { obj[cname] = PMS.utils.deepClone(base[cname]); return; }
       var mirror = mirrorFor(cname);
       obj[cname] = APPEND_COLS.indexOf(cname) !== -1
         ? (PMS.store.data[cname] || []).filter(function (row) { return mirror[row.id]; }).map(function (row) { return PMS.utils.deepClone(row); })
         : Object.keys(mirror).map(function (id) { return PMS.utils.deepClone(mirror[id].snapshot); });
     });
-    if (COLLECTIONS.some(function (cname) { return obj[cname].length !== Object.keys(mirrorFor(cname)).length || obj[cname].some(function (row) { return !row || !row.id; }); })) return Promise.resolve(null);
+    if (collections.some(function (cname) { return !Array.isArray(obj[cname]) || (!base && obj[cname].length !== Object.keys(mirrorFor(cname)).length) || obj[cname].some(function (row) { return !row || !row.id; }); })) return Promise.resolve(null);
     if (Object.keys(changes).some(function (cname) { return WHOLE_COLS.indexOf(cname) === -1 && changes[cname].data; })) return Promise.resolve(null);
-    return Promise.all(Object.keys(changes).map(function (cname) {
+    return Promise.all(Object.keys(changes).filter(function (name) { return collections.indexOf(name) !== -1; }).map(function (cname) {
       if (WHOLE_COLS.indexOf(cname) !== -1) {
-        return colRef(cname).get().then(function (snap) { obj[cname] = snap.exists && Array.isArray(snap.data().items) ? snap.data().items : []; });
+        return read(colRef(cname)).then(function (snap) { obj[cname] = snap.exists && Array.isArray(snap.data().items) ? snap.data().items : []; });
       }
       return Promise.all(Object.keys(changes[cname]).map(function (id) {
-        return recordRef(cname, id).get().then(function (snap) {
+        return read(recordRef(cname, id)).then(function (snap) {
           obj[cname] = obj[cname].filter(function (row) { return row.id !== id; });
           if (snap.exists) obj[cname].push(snap.data());
         });
@@ -394,6 +397,43 @@
   // Resolves with the newest-first event list. Admin-only by design: the rules
   // deny these documents to everyone else, and a non-admin simply gets the
   // local cache rather than a failed read.
+  function activityPage(cursor) {
+    if (!enabled || !identity().isAdmin) return Promise.reject(new Error("activity-unavailable"));
+    var uid = identity().cloudUid;
+    return ensureReady().then(function () {
+      return Promise.all(["activities", "account_events"].map(function (name, index) {
+        if (cursor && !cursor[index]) return { rows: [], next: null };
+        var query = recordCol(name).orderBy("at", "desc").limit(25);
+        if (cursor) query = query.startAfter(cursor[index]);
+        return query.get({ source: "server" }).then(function (snapshot) {
+          return {
+            rows: snapshot.docs.map(function (doc) {
+              var row = doc.data();
+              if (!index) return row;
+              return Object.assign({}, row, { entity: "account", entityName: row.target || row.entityName || row.detail,
+                action: row.action || row.kind || row.detail, accountEvent: true });
+            }),
+            next: snapshot.size === 25 ? snapshot.docs[snapshot.size - 1] : null
+          };
+        });
+      }));
+    }).then(function (pages) {
+      if (identity().cloudUid !== uid || !identity().isAdmin) throw new Error("activity-unavailable");
+      return { rows: pages.flatMap(function (page) { return page.rows; }), cursor: pages.map(function (page) { return page.next; }) };
+    });
+  }
+
+  async function clearCloudActivity() {
+    if (!enabled || !identity().isAdmin) throw new Error("activity-unavailable");
+    var db = await ensureReady();
+    var snapshot = await recordCol("activities").get({ source: "server" });
+    for (var index = 0; index < snapshot.size; index += 400) {
+      var batch = db.batch();
+      snapshot.docs.slice(index, index + 400).forEach(function (doc) { batch.delete(doc.ref); });
+      await batch.commit();
+    }
+  }
+
   function accountEvents() {
     if (!isAdminReader()) return Promise.resolve([]);
     var cached = (PMS.store.data && PMS.store.data.accountEvents) || [];
@@ -1955,10 +1995,30 @@
 
   /* ---------------- pull (cloud -> local) ---------------- */
   // mode: undefined (only when remote is newer) | "replace" | "merge"
+  function workspaceCacheKey(idn) {
+    return PMS.storageKey("zms:confirmed-workspace:" + config().projectId + ":" + idn.cloudUid);
+  }
+
+  function confirmedBaseline(idn, read) {
+    if (!conserveCloudReads() || idn.role !== "admin") return Promise.resolve(null);
+    var baseline;
+    try { baseline = JSON.parse(window.sessionStorage.getItem(workspaceCacheKey(idn))); }
+    catch (e) { return Promise.resolve(null); }
+    if (!baseline || baseline.version !== PMS.schema.VERSION || !baseline.revision ||
+        Date.now() - baseline.checkedAt >= RECONCILE_INTERVAL) return Promise.resolve(null);
+    return read(cloudUserRef(idn.cloudUid)).then(function (profile) {
+      var user = profile.exists && profile.data();
+      if (!user || user.role !== "admin" || ("active" in user && user.active !== true)) throw new Error("workspace-access-changed");
+      return baseline;
+    });
+  }
+
   function pull(mode) {
     var versionAtStart = confirmedWriteVersion;
     var requireServer = mode === "confirmed";
-    var accountAtStart = identity().cloudUid;
+    var accessAtStart = identity();
+    var accountAtStart = accessAtStart.cloudUid;
+    var cachedBaseline = null;
     function read(ref) { return requireServer ? ref.get({ source: "server" }) : ref.get(); }
     var omitted = {}, pulledJournal = null, fullPull = false;
     if (!enabled || quotaBlocked()) return Promise.resolve(false);
@@ -1987,11 +2047,21 @@
       }
       var delta = !requireServer && mode !== "merge" && mode !== "replace" && identity().role !== "member"
         && !lastPullError && !Object.keys(unavailableCollections).length ? deltaChanges(state) : null;
-      var incremental = delta ? readDelta(delta, remoteUpdated) : Promise.resolve(null);
+      if (conserveCloudReads()) omitted.activities = true;
+      var incremental = requireServer && pulledJournal
+        ? confirmedBaseline(accessAtStart, read).then(function (baseline) {
+          if (!baseline) return null;
+          var changes = deltaChanges(state, baseline.revision);
+          if (!changes) return null;
+          cachedBaseline = baseline;
+          return readDelta(changes, remoteUpdated, baseline.data, read);
+        })
+        : delta ? readDelta(delta, remoteUpdated, null, read) : Promise.resolve(null);
       return incremental.then(function (partial) {
         if (partial) return partial;
         fullPull = true;
         return Promise.all(COLLECTIONS.map(function (cname) {
+        if (omitted[cname]) return Promise.resolve([]);
         if (cname === "subtasks" && identity().role === "member") return Promise.resolve([]);
         if (isRecordCol(cname)) {
           // per-record collection: read every doc. A legacy whole-doc
@@ -2066,6 +2136,15 @@
       });
       });
     }).then(function (obj) {
+      if (!obj || !requireServer || !pulledJournal || !conserveCloudReads()) return obj;
+      return read(stateRef()).then(function (verified) {
+        var state = verified.exists && verified.data();
+        if (!state || state.syncJournal?.revision !== pulledJournal || state.updatedAt !== obj.meta.updatedAt) {
+          throw new Error("workspace-changed-during-read");
+        }
+        return obj;
+      });
+    }).then(function (obj) {
       if (!obj || versionAtStart !== confirmedWriteVersion || (requireServer && accountAtStart !== identity().cloudUid)) return false;
       // Capture the RAW remote rows (before merging) so the per-record mirror
       // reflects what the CLOUD holds. Local edits kept by a merge must still
@@ -2110,6 +2189,13 @@
       applying = false;
       lastPulled = Date.now();
       if (fullPull) lastReconciled = lastPulled;
+      if (requireServer && conserveCloudReads() && pulledJournal && accessAtStart.role === "admin" && !omitted.subtasks) {
+        try {
+          window.sessionStorage.setItem(workspaceCacheKey(accessAtStart), JSON.stringify({
+            version: PMS.schema.VERSION, revision: pulledJournal, checkedAt: fullPull ? lastPulled : cachedBaseline.checkedAt, data: rawRemote
+          }));
+        } catch (e) { /* Workspace reload still works when storage is unavailable or full. */ }
+      }
       journalRevision = pulledJournal;
       lastPullError = null;
       if (!hasPendingLocalChanges(PMS.store.data)) lastPushError = null;
@@ -2560,6 +2646,9 @@
     dataReplaced: dataReplaced,
     pull: pull,
     accountEvents: accountEvents,
+    activityPage: activityPage,
+    clearCloudActivity: clearCloudActivity,
+    usesPagedActivity: conserveCloudReads,
     saveBackup: saveBackup,
     listBackups: listBackups,
     loadBackup: loadBackup,

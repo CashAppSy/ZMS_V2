@@ -432,6 +432,7 @@
     },
     sync: { synced: "Auto-synced: data updated from file" },
     activity: {
+      loading: "Loading activity…", loadFailed: "Could not load activity.", loadMore: "Load more",
       title: "Activity log",
       empty: "No activity logged yet — edits to tasks, pillars, people and departments will appear here.",
       export: "Export CSV",

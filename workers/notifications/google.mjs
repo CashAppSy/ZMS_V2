@@ -74,6 +74,27 @@ export function googleClients(project, token) {
       const response = await request(base + "/" + pathUrl(path));
       return response.status === 404 ? null : row(await requireOk(response, "Firestore get"));
     },
+    async getMany(paths) {
+      if (!paths.length) return [];
+      const prefix = "projects/" + project + "/databases/(default)/documents/";
+      const data = await requireOk(await request(base + ":batchGet", {
+        method: "POST", body: JSON.stringify({ documents: paths.map(path => prefix + path) })
+      }), "Firestore lookup");
+      return data.flatMap(entry => entry.found ? [row(entry.found)] : []);
+    },
+    async matching(collection, field, values) {
+      const matches = [];
+      for (let index = 0; index < values.length; index += 30) {
+        const data = await requireOk(await request(base + ":runQuery", {
+          method: "POST", body: JSON.stringify({ structuredQuery: {
+            from: [{ collectionId: collection }],
+            where: { fieldFilter: { field: { fieldPath: field }, op: "IN", value: encode(values.slice(index, index + 30)) } }
+          } })
+        }), "Firestore lookup " + collection);
+        matches.push(...data.flatMap(entry => entry.document ? [row(entry.document)] : []));
+      }
+      return matches;
+    },
     async createInboxItems(items) {
       const written = [];
       const resource = "projects/" + project + "/databases/(default)/documents/";
@@ -109,10 +130,10 @@ export function googleClients(project, token) {
         method: "POST", body: JSON.stringify({ writes })
       }), "Firestore acknowledge notification queue");
     },
-    async checkpoint(path, previous, state) {
+    async checkpoint(path, previous, state, scan, snapshot) {
       const condition = previous ? { "currentDocument.updateTime": previous.updateTime } : { "currentDocument.exists": "false" };
       await requireOk(await request(base + "/" + pathUrl(path) + "?" + new URLSearchParams(condition), {
-        method: "PATCH", body: JSON.stringify({ fields: fields({ state }) })
+        method: "PATCH", body: JSON.stringify({ fields: fields({ state, scan, snapshot }) })
       }), "Firestore checkpoint");
     },
     async push(token, key) {

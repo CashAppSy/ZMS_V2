@@ -9,3 +9,7 @@ FIREBASE_PROJECT_ID = "zms-v2"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[observability.logs]
+enabled = true
+invocation_logs = true

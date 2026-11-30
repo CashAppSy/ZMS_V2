@@ -20,15 +20,56 @@ function taskSummary(task) {
     assignees: Array.isArray(assignees) ? assignees : [], createdByCloudUid: createdByCloudUid || "", createdByPersonId: createdByPersonId || "" };
 }
 
+function scanChanges(workspace, baseline) {
+  const journal = workspace?.syncJournal;
+  if (!baseline || !journal?.revision || journal.clock !== workspace.updatedAt || !Array.isArray(journal.batches)) return null;
+  let revision = baseline;
+  const changes = { tasks: new Set(), subtasks: new Set(), taskStatuses: new Set() };
+  for (const batch of journal.batches) {
+    if (batch?.previous !== revision) continue;
+    if (typeof batch.revision !== "string" || !batch.changes) return null;
+    revision = batch.revision;
+    for (const [collection, ids] of Object.entries(changes)) {
+      if (!(collection in batch.changes)) continue;
+      const touched = batch.changes[collection];
+      if (!Array.isArray(touched) || touched.some(id => typeof id !== "string" || !id || id.includes("/"))) return null;
+      touched.forEach(id => ids.add(id));
+    }
+  }
+  if (revision !== journal.revision || changes.tasks.has("data") || changes.subtasks.has("data") ||
+      changes.tasks.size + changes.subtasks.size > 200) return null;
+  return changes;
+}
+
+async function updateRows(db, collection, rows, ids) {
+  if (!ids.size) return rows;
+  const changed = await db.getMany([...ids].map(id => collection + "/" + id));
+  return rows.filter(row => !ids.has(row.id)).concat(changed);
+}
+
 export async function cycle(db, now) {
-  const [prior, tasks, subtasks, statuses] = await Promise.all([
-    db.get(checkpointPath), db.list("zms_tasks"), db.list("zms_subtasks"), db.get("zms_taskStatuses/data")
+  const [prior, workspace] = await Promise.all([db.get(checkpointPath), db.get("zms_meta/state")]);
+  const today = now.toISOString().slice(0, 10);
+  const revision = workspace?.updateTime;
+  // Recheck at the UTC date boundary for deadlines. A periodic full scan
+  // also covers older clients whose task write did not publish the clock.
+  if (revision && prior?.scan?.revision === revision && prior.scan.day === today &&
+      now.getTime() - prior.scan.fullAt < 6 * 60 * 60 * 1000) return;
+
+  const changes = now.getTime() - (prior?.scan?.fullAt || 0) < 6 * 60 * 60 * 1000
+    ? scanChanges(workspace, prior.scan.journal) : null;
+  const baseline = changes && prior.snapshot ? JSON.parse(prior.snapshot) : null;
+  const [tasks, subtasks, taskStatuses] = baseline ? await Promise.all([
+    updateRows(db, "zms_tasks", baseline.tasks, changes.tasks),
+    updateRows(db, "zms_subtasks", baseline.subtasks, changes.subtasks),
+    changes.taskStatuses.size ? db.get("zms_taskStatuses/data").then(row => row?.items || []) : baseline.taskStatuses
+  ]) : await Promise.all([
+    db.list("zms_tasks"), db.list("zms_subtasks"), db.get("zms_taskStatuses/data").then(row => row?.items || [])
   ]);
-  const data = { tasks, subtasks, taskStatuses: statuses?.items || [] };
+  const data = { tasks, subtasks, taskStatuses };
   const previous = new Map(prior ? JSON.parse(prior.state) : []);
   const current = new Map();
   const events = [];
-  const today = now.toISOString().slice(0, 10);
   for (const task of tasks) {
     const old = previous.get(task.id);
     const summary = { ...taskSummary(task),
@@ -50,15 +91,30 @@ export async function cycle(db, now) {
 
   await deliver(db, now, events);
 
-  if (prior?.state !== state) await db.checkpoint(checkpointPath, prior, state);
+  const snapshot = JSON.stringify(data);
+  const canKeepSnapshot = new TextEncoder().encode(state + snapshot).byteLength <= 900000;
+  await db.checkpoint(checkpointPath, prior, state, {
+    revision: revision || "", journal: workspace?.syncJournal?.revision || "",
+    day: today, fullAt: baseline ? prior.scan.fullAt : now.getTime()
+  }, canKeepSnapshot ? snapshot : "");
 }
 
 async function deliver(db, now, events) {
   if (!events.length) return;
-  const [users, projects, devices] = await Promise.all([
-    db.list("zms_auth_users"), db.list("zms_projects"), db.list("zms_notification_devices")
-  ]);
+  const tasks = events.map(([, task]) => task);
+  const unique = values => [...new Set(values.filter(Boolean))];
+  const projectIds = unique(tasks.map(task => task.projectId));
+  const projects = await db.getMany(projectIds.map(id => "zms_projects/" + id));
   const managers = new Map(projects.map(project => [project.id, project.managerId]));
+  const people = unique(tasks.flatMap(task => [...task.assignees, task.createdByPersonId, managers.get(task.projectId)]));
+  const authors = unique(tasks.map(task => task.createdByCloudUid));
+  // A batch touching many people can be cheaper as a single collection read
+  // and must leave room for delivery within the Free Worker request limit.
+  const users = people.length > 120 ? await db.list("zms_auth_users") :
+    [...new Map((await Promise.all([
+      db.getMany(authors.map(uid => "zms_auth_users/" + uid)),
+      db.matching("zms_auth_users", "personId", people)
+    ])).flat().map(user => [user.id, user])).values()];
   const items = [];
   for (const [taskId, task, kind, revision, occurredAt] of events) {
     const manager = managers.get(task.projectId);
@@ -80,7 +136,10 @@ async function deliver(db, now, events) {
   }
   const created = await db.createInboxItems(items);
   const newestByUser = new Map(created.map(item => [item.uid, item.key]));
-  const targets = devices.filter(device => newestByUser.has(device.uid));
+  const uids = [...newestByUser.keys()];
+  const targets = uids.length > 120
+    ? (await db.list("zms_notification_devices")).filter(device => newestByUser.has(device.uid))
+    : await db.matching("zms_notification_devices", "uid", uids);
   // One device signal covers all inbox items for that user in a scan.
   // The small cap leaves room under the free per-invocation subrequest limit.
   for (const device of targets.slice(0, 12)) {
