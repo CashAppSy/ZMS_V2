@@ -42,6 +42,7 @@
 
   function pushFailure(error) {
     if (error && (error.code === "permission-denied" || error.code === "firestore/permission-denied")) return "deviceRegistrationDenied";
+    if (error && error.message === "push-installation-auth") return "deviceInstallationAuthFailed";
     if (error && error.message === "push-worker-not-ready") return "pushWorkerNotReady";
     return Notification.permission === "granted" ? "deviceRegistrationFailed" : "pushError";
   }

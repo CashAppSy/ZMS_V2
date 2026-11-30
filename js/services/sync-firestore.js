@@ -543,13 +543,34 @@
     });
   }
 
+  function installationAuthRejected(error) {
+    return !!(error && error.code === "messaging/token-subscribe-failed" &&
+      /missing required authentication credential|unauthenticated|invalid authentication credentials/i.test(error.message || ""));
+  }
+
+  function pushRegistrationToken(messaging, options) {
+    return messaging.getToken(options).catch(function (error) {
+      if (!installationAuthRejected(error)) throw error;
+      var ready = window.firebase.installations ? Promise.resolve()
+        : injectScript("https://www.gstatic.com/firebasejs/" + SDK_VERSION + "/firebase-installations-compat.js");
+      return ready.then(function () {
+        return window.firebase.installations(window.firebase.app(APP_NAME)).getToken(true);
+      }).then(function () {
+        return messaging.getToken(options);
+      }).catch(function (retryError) {
+        if (!installationAuthRejected(retryError)) throw retryError;
+        throw new Error("push-installation-auth");
+      });
+    });
+  }
+
   function enableInboxPush() {
     return notificationMessaging().then(function (service) {
       return navigator.serviceWorker.register(new URL("service-worker.js", document.baseURI).href)
         .then(activePushWorker).then(function (registration) {
         var options = { serviceWorkerRegistration: registration };
         if (PMS.cloudConfig && PMS.cloudConfig.vapidKey) options.vapidKey = PMS.cloudConfig.vapidKey;
-        return service.messaging.getToken(options);
+        return pushRegistrationToken(service.messaging, options);
       }).then(function (token) {
         if (!token) throw new Error("push-no-token");
         return firestore.collection("zms_notification_devices").doc(token).set({ uid: service.access.uid })
@@ -2578,6 +2599,7 @@
   // (window.__ZMS_TEST__ is set by tests/, never by a real browser) so
   // window.PMS.cloudsync carries no internal bridge/test surface in the app.
   if (typeof window !== "undefined" && window.__ZMS_TEST__) {
+    PMS.cloudsync._pushRegistrationTokenForTest = pushRegistrationToken;
     PMS.cloudsync._mergeForTest = mergeWithLocal;
     PMS.cloudsync._resolveSignupRoleForTest = resolveSignupRole;
     PMS.cloudsync._getMirrorForTest = mirrorFor;

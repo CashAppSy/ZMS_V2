@@ -9,6 +9,7 @@
   PMS.i18nFiles.en = {
     app: { name: "Digital Program" },
     notifications: {
+      deviceInstallationAuthFailed: "Google rejected device registration after refreshing its credentials. The in-app inbox is still available.",
       finishRegistration: "Complete device registration",
       permissionGrantedNeedsRegistration: "Browser permission is granted. Complete device registration to receive alerts.",
       registeringDevice: "Registering this device…",

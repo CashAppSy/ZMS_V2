@@ -8,6 +8,7 @@
   PMS.i18nFiles.ar = {
     app: { name: "برنامج رقمي" },
     notifications: {
+      deviceInstallationAuthFailed: "رفض Google مصادقة تسجيل الجهاز بعد تجديدها. ما زال مركز الإشعارات متاحًا داخل ZMS.",
       finishRegistration: "إكمال تسجيل الجهاز",
       permissionGrantedNeedsRegistration: "الإذن ممنوح في المتصفح. أكمل تسجيل الجهاز لاستقبال التنبيهات.",
       registeringDevice: "جارٍ تسجيل الجهاز…",

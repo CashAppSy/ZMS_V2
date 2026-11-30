@@ -300,6 +300,29 @@ async function syncFixture(user={id:'admin',cloudUid:'admin',role:'admin',person
  await c.PMS.cloudsync.enable();
  return {c,p:c.PMS,documents,queries,writes,control,clock,mirror:c.PMS.syncMirror.create('pms-cloud-mirror'),poll:()=>{clock.now+=4000;return polls[polls.length-1]();},close:()=>c.PMS.cloudsync.disable()};
 }
+test('device registration refreshes a rejected Firebase installation credential once',async()=>{
+ const {c,p,close}=await syncFixture();
+ try {
+  c.__ZMS_TEST__=true;
+  c.load('js/services/sync-firestore.js');
+  const getToken=p.cloudsync._pushRegistrationTokenForTest;
+  const rejected=Object.assign(new Error('Request is missing required authentication credential.'),{code:'messaging/token-subscribe-failed'});
+  let calls=0, refreshed=0;
+  c.firebase.installations=()=>({getToken:async force=>{assert.equal(force,true);refreshed++;}});
+  const options={vapidKey:'example'};
+  const token=await getToken({getToken:async value=>{
+   assert.equal(value,options);
+   if(++calls===1)throw rejected;
+   return 'device-token';
+  }},options);
+  assert.equal(token,'device-token');assert.equal(refreshed,1);assert.equal(calls,2);
+  await assert.rejects(getToken({getToken:async()=>{throw rejected;}},options),/push-installation-auth/);
+  assert.equal(refreshed,2);
+  await assert.rejects(getToken({getToken:async()=>{throw new Error('network');}},options),/network/);
+  assert.equal(refreshed,2);
+ }finally{await close();}
+});
+
 test('task status is presented only after cloud acknowledgement and stays unchanged on refusal',async()=>{
  const {p,documents,control,close}=await syncFixture();
  let release;
