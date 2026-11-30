@@ -371,7 +371,9 @@
     b.appendChild(row);
 
     var actions = h("div.u-flex", { style: { gap: "8px", marginTop: "12px" } });
-    actions.appendChild(h("button.btn.btn-sm", { text: t("cloud.configure"), on: { click: function () { configModal(); } } }));
+    if (!PMS.cloudProjectLocked) {
+      actions.appendChild(h("button.btn.btn-sm", { text: t("cloud.configure"), on: { click: function () { configModal(); } } }));
+    }
     actions.appendChild(h("button.btn.btn-sm.btn-ghost", { text: t("cloud.pushNow"), on: { click: function () {
       PMS.auth.confirmSensitive(function () {
         PMS.cloudsync.push().then(function (ok) {

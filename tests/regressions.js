@@ -11,7 +11,7 @@ function context(extra = {}) {
   const values = new Map();
   const c = { console: { error() {} }, Promise, Date, Number, Map, Set, setTimeout, clearTimeout,
     localStorage: { getItem: k => values.get(k) || null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) },
-    PMS: { utils: { deepClone: x => x === undefined ? undefined : structuredClone(x) } }, ...extra };
+    PMS: { storageKey: key => key, utils: { deepClone: x => x === undefined ? undefined : structuredClone(x) } }, ...extra };
   c.window = c;
   vm.createContext(c);
   c.load = file => vm.runInContext(read(file), c);
@@ -1327,4 +1327,32 @@ test('Gantt opens near today and preserves the calendar position when older task
   const zoom=root.querySelector('.page-header select');zoom.value='70';zoom.dispatchEvent(new w.Event('change'));
   assert.equal(root.querySelector('.gantt-root').scrollLeft,40*70);off();
  }finally{dom.window.close();}
+});
+
+test('GitHub Pages isolates its Firebase project and workspace from older apps on the same origin', async () => {
+  const c = context({
+    document: { documentElement: { dataset: { zmsGithubPages: 'true' } } },
+    location: { hostname: 'cashappsy.github.io' },
+    indexedDB: new IDBFactory()
+  });
+  c.load('js/data/storage-idb.js');
+  await c.PMS.storage.save({tasks: [{id: 'legacy'}]});
+  c.localStorage.setItem('pms-data', JSON.stringify({tasks: [{id: 'legacy-fallback'}]}));
+  c.localStorage.setItem('pms-cloud-config', JSON.stringify({projectId: 'test-d371d'}));
+
+  c.load('js/core/namespace.js');
+  c.load('js/core/utils.js');
+  c.load('js/cloud-config.js');
+  c.load('js/data/storage-idb.js');
+  c.load('js/services/sync-mirror.js');
+  c.load('js/services/sync-firestore.js');
+  c.localStorage.setItem(c.PMS.storageKey('pms-cloud-config'), JSON.stringify({projectId: 'test-d371d'}));
+
+  assert.equal(c.PMS.cloudsync.config().projectId, 'zms-v2');
+  c.PMS.cloudsync.saveConfig({projectId: 'other'});
+  assert.equal(JSON.parse(c.localStorage.getItem(c.PMS.storageKey('pms-cloud-config'))).projectId, 'test-d371d');
+  assert.equal(await c.PMS.storage.load(), null);
+  await c.PMS.storage.save({tasks: [{id: 'new'}]});
+  assert.equal((await c.PMS.storage.load()).tasks[0].id, 'new');
+  assert.equal(JSON.parse(c.localStorage.getItem('pms-data')).tasks[0].id, 'legacy-fallback');
 });

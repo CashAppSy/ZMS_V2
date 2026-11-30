@@ -54,11 +54,11 @@
 (function (PMS) {
   "use strict";
 
-  var CONFIG_KEY = "pms-cloud-config";
-  var PUSH_DEVICE_KEY = "zms-notification-device";
-  var PUSH_OWNER_KEY = "zms-notification-owner";
-  var MIRROR_KEY = "pms-cloud-mirror";
-  var APP_NAME = "pms-cloud";
+  var CONFIG_KEY = PMS.storageKey("pms-cloud-config");
+  var PUSH_DEVICE_KEY = PMS.storageKey("zms-notification-device");
+  var PUSH_OWNER_KEY = PMS.storageKey("zms-notification-owner");
+  var MIRROR_KEY = PMS.storageKey("pms-cloud-mirror");
+  var APP_NAME = PMS.storageKey("pms-cloud");
   var SDK_VERSION = "10.12.2";
   var INTERVAL = 60000;       // poll interval for remote changes
   var COOLDOWN = 3000;        // min gap between pulls
@@ -110,7 +110,7 @@
   var lastPullError = null;
   // Legacy deployments keep their normal cooldown. Hosted maintenance is manual.
   var quotaUntil = 0;
-  function quotaKey() { var c = config(); return "pms-cloud-quota-" + (c && c.projectId || ""); }
+  function quotaKey() { var c = config(); return PMS.storageKey("pms-cloud-quota-" + (c && c.projectId || "")); }
   function quotaBlocked() {
     if (conserveCloudReads()) return false;
     try { return Math.max(quotaUntil, Number(window.localStorage.getItem(quotaKey()) || 0)) > Date.now(); }
@@ -233,14 +233,12 @@
   function now() { return new Date().toISOString(); }
 
   function config() {
-    // Per-device override (saved from the Settings UI) wins when present,
-    // otherwise fall back to the embedded build config so that a deployed
-    // site connects automatically on every device with zero setup.
+    var emb = embedded();
+    if (PMS.cloudProjectLocked) return emb;
     var local = null;
     try { local = JSON.parse(window.localStorage.getItem(CONFIG_KEY) || "null"); }
     catch (e) { local = null; }
     if (local && local.projectId) return local;
-    var emb = window.PMS.cloudConfig || {};
     if (emb.projectId) return emb;
     return local;
   }
@@ -248,6 +246,7 @@
   function embedded() { return window.PMS.cloudConfig || {}; }
 
   function saveConfig(c) {
+    if (PMS.cloudProjectLocked) return;
     try { window.localStorage.setItem(CONFIG_KEY, JSON.stringify(c)); } catch (e) {}
   }
 
@@ -1157,7 +1156,7 @@
 
   function statusOperation(key) {
     if (uncertainTaskStatuses.has(key)) return uncertainTaskStatuses.get(key);
-    try { return JSON.parse(window.sessionStorage.getItem("zms:status:" + key)); }
+    try { return JSON.parse(window.sessionStorage.getItem(PMS.storageKey("zms:status:" + key))); }
     catch (error) { return null; }
   }
 
@@ -1165,8 +1164,8 @@
     if (operation) uncertainTaskStatuses.set(key, operation);
     else uncertainTaskStatuses.delete(key);
     try {
-      if (operation) window.sessionStorage.setItem("zms:status:" + key, JSON.stringify(operation));
-      else window.sessionStorage.removeItem("zms:status:" + key);
+      if (operation) window.sessionStorage.setItem(PMS.storageKey("zms:status:" + key), JSON.stringify(operation));
+      else window.sessionStorage.removeItem(PMS.storageKey("zms:status:" + key));
     } catch (error) {}
   }
 
@@ -1340,7 +1339,7 @@
   function taskMutationFor(uid) {
     if (pendingTaskMutations.has(uid)) return pendingTaskMutations.get(uid);
     try {
-      var saved = JSON.parse(window.sessionStorage.getItem("zms:task-mutation:" + uid));
+      var saved = JSON.parse(window.sessionStorage.getItem(PMS.storageKey("zms:task-mutation:" + uid)));
       return saved && saved.uid === uid && Array.isArray(saved.changes) ? saved : null;
     } catch (error) { return null; }
   }
@@ -1349,8 +1348,8 @@
     if (mutation) pendingTaskMutations.set(uid, mutation);
     else pendingTaskMutations.delete(uid);
     try {
-      if (mutation) window.sessionStorage.setItem("zms:task-mutation:" + uid, JSON.stringify(mutation));
-      else window.sessionStorage.removeItem("zms:task-mutation:" + uid);
+      if (mutation) window.sessionStorage.setItem(PMS.storageKey("zms:task-mutation:" + uid), JSON.stringify(mutation));
+      else window.sessionStorage.removeItem(PMS.storageKey("zms:task-mutation:" + uid));
     } catch (error) {}
   }
 

@@ -16,6 +16,7 @@
   var hostname = window.location && window.location.hostname;
   PMS.cloudEmulatorHost = hostname === "localhost" || hostname === "127.0.0.1"
     ? hostname : null;
+  PMS.cloudProjectLocked = !PMS.cloudEmulatorHost;
   PMS.cloudConfig = PMS.cloudEmulatorHost ? {
     projectId: "demo-zms-v2",
     apiKey: "demo-zms-v2"
