@@ -522,11 +522,31 @@
     });
   }
 
+  function activePushWorker(registration) {
+    if (registration.active?.state === "activated") return Promise.resolve(registration);
+    var worker = registration.active || registration.installing || registration.waiting;
+    if (!worker) return Promise.reject(new Error("push-worker-not-ready"));
+    return new Promise(function (resolve, reject) {
+      var timeout = setTimeout(function () { finish(false); }, 12000);
+      function finish(ready) {
+        clearTimeout(timeout);
+        worker.removeEventListener("statechange", check);
+        if (ready) resolve(registration);
+        else reject(new Error("push-worker-not-ready"));
+      }
+      function check() {
+        if (registration.active?.state === "activated") finish(true);
+        else if (worker.state === "redundant") finish(false);
+      }
+      worker.addEventListener("statechange", check);
+      check();
+    });
+  }
+
   function enableInboxPush() {
     return notificationMessaging().then(function (service) {
-      return navigator.serviceWorker.register(new URL("service-worker.js", document.baseURI).href).then(function () {
-        return navigator.serviceWorker.ready;
-      }).then(function (registration) {
+      return navigator.serviceWorker.register(new URL("service-worker.js", document.baseURI).href)
+        .then(activePushWorker).then(function (registration) {
         var options = { serviceWorkerRegistration: registration };
         if (PMS.cloudConfig && PMS.cloudConfig.vapidKey) options.vapidKey = PMS.cloudConfig.vapidKey;
         return service.messaging.getToken(options);

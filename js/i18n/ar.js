@@ -8,6 +8,12 @@
   PMS.i18nFiles.ar = {
     app: { name: "برنامج رقمي" },
     notifications: {
+      finishRegistration: "إكمال تسجيل الجهاز",
+      permissionGrantedNeedsRegistration: "الإذن ممنوح في المتصفح. أكمل تسجيل الجهاز لاستقبال التنبيهات.",
+      registeringDevice: "جارٍ تسجيل الجهاز…",
+      deviceRegistrationFailed: "الإذن ممنوح، لكن تعذّر تسجيل الجهاز. جرّب مرة أخرى.",
+      deviceRegistrationDenied: "الإذن ممنوح، لكن Firestore رفضت تسجيل الجهاز. راجع صلاحيات المشروع.",
+      pushWorkerNotReady: "الإذن ممنوح، لكن خدمة الإشعارات لم تبدأ. حدّث الصفحة وحاول مجددًا.",
       deviceSettings: "إعدادات إشعارات الجهاز",
       deviceActive: "الإشعارات مفعّلة على هذا الجهاز.",
       deviceInactive: "الإشعارات متوقفة على هذا الجهاز.",

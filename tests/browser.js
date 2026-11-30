@@ -122,7 +122,7 @@ const server = http.createServer((req,res)=>{
   await page.evaluate(()=>{PMS.router.navigate('/settings');PMS.router.handle();});
   const preferences=page.locator('.notification-preferences');
   await preferences.locator('button').last().click();
-  await page.waitForFunction(()=>document.querySelector('.notification-preferences [role=status]').textContent===PMS.i18n.t('notifications.deviceInactive'));
+  await page.waitForFunction(()=>document.querySelector('.notification-preferences [role=status]').textContent===PMS.i18n.t('notifications.permissionGrantedNeedsRegistration'));
   await preferences.locator('button').first().click();
   await page.waitForFunction(()=>document.querySelector('.notification-preferences [role=status]').textContent===PMS.i18n.t('notifications.deviceActive'));
   await page.evaluate(()=>window.restoreNotificationTest());

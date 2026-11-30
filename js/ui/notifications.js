@@ -32,10 +32,18 @@
 
   function enablePush() {
     // Browsers require the permission request to originate in a button click.
-    return Notification.requestPermission().then(function (permission) {
+    var permissionRequest = Notification.permission === "granted"
+      ? Promise.resolve("granted") : Notification.requestPermission();
+    return permissionRequest.then(function (permission) {
       if (permission !== "granted") return false;
       return PMS.cloudsync.enableInboxPush().then(function () { return true; });
     });
+  }
+
+  function pushFailure(error) {
+    if (error && (error.code === "permission-denied" || error.code === "firestore/permission-denied")) return "deviceRegistrationDenied";
+    if (error && error.message === "push-worker-not-ready") return "pushWorkerNotReady";
+    return Notification.permission === "granted" ? "deviceRegistrationFailed" : "pushError";
   }
 
   function settings() {
@@ -59,10 +67,11 @@
           if (label === "disablePush") dismissedFor = PMS.auth.currentUser()?.cloudUid;
           check();
           refreshPrompt();
-        }, function () {
+        }, function (error) {
           changeInProgress = false;
           enable.disabled = disable.disabled = false;
-          status.textContent = t("pushError");
+          if (label === "enablePush") enable.textContent = t(Notification.permission === "granted" ? "finishRegistration" : "enablePush");
+          status.textContent = t(label === "enablePush" ? pushFailure(error) : "pushError");
         });
       } } });
     }
@@ -70,7 +79,9 @@
     function check() {
       return pushState().then(function (state) {
         status.textContent = t(state === "unsupported" ? "unsupported" : state === "denied" ? "permissionBlocked"
-          : state === "active" ? "deviceActive" : "deviceInactive");
+          : state === "active" ? "deviceActive"
+          : Notification.permission === "granted" ? "permissionGrantedNeedsRegistration" : "deviceInactive");
+        enable.textContent = t(state === "inactive" && Notification.permission === "granted" ? "finishRegistration" : "enablePush");
         enable.disabled = changeInProgress || state === "unsupported" || state === "denied" || state === "active";
         disable.disabled = changeInProgress || !supported() ||
           (Notification.permission !== "granted" && !PMS.cloudsync.inboxPushRegistered(PMS.auth.currentUser()?.cloudUid));
@@ -83,7 +94,7 @@
 
   function refreshPrompt() {
     var host = document.getElementById("notification-prompt");
-    if (!host) return;
+    if (!host || changeInProgress) return;
     var request = ++promptCheck;
     var user = PMS.auth.currentUser();
     if (!available() || dismissedFor === user.cloudUid || !supported()) {
@@ -97,23 +108,27 @@
       host.hidden = state === "active" || state === "unsupported";
       host.replaceChildren();
       if (host.hidden) return;
-      var status = h("span", { text: t(state === "denied" ? "permissionBlocked" : "enablePrompt"), attrs: { role: "status" } });
+      var granted = Notification.permission === "granted";
+      var status = h("span", { text: t(state === "denied" ? "permissionBlocked"
+        : granted ? "permissionGrantedNeedsRegistration" : "enablePrompt"), attrs: { role: "status" } });
       host.appendChild(status);
       if (state !== "denied") host.appendChild(h("button.btn.btn-sm.btn-primary", {
-        type: "button", text: t("enablePush"), on: { click: function (event) {
+        type: "button", text: t(granted ? "finishRegistration" : "enablePush"), on: { click: function (event) {
           if (changeInProgress) return;
           var button = event.currentTarget;
           button.disabled = changeInProgress = true;
+          status.textContent = t("registeringDevice");
           enablePush().then(function (enabled) {
             changeInProgress = false;
             if (!enabled && Notification.permission === "default") {
               dismissedFor = user.cloudUid;
               host.hidden = true;
             } else refreshPrompt();
-          }, function () {
+          }, function (error) {
             changeInProgress = false;
             button.disabled = false;
-            status.textContent = t("pushError");
+            button.textContent = t(Notification.permission === "granted" ? "finishRegistration" : "enablePush");
+            status.textContent = t(pushFailure(error));
           });
         } }
       }));

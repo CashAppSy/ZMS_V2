@@ -9,6 +9,12 @@
   PMS.i18nFiles.en = {
     app: { name: "Digital Program" },
     notifications: {
+      finishRegistration: "Complete device registration",
+      permissionGrantedNeedsRegistration: "Browser permission is granted. Complete device registration to receive alerts.",
+      registeringDevice: "Registering this device…",
+      deviceRegistrationFailed: "Browser permission is granted, but device registration failed. Please try again.",
+      deviceRegistrationDenied: "Browser permission is granted, but Firestore denied device registration. Check the project rules.",
+      pushWorkerNotReady: "Browser permission is granted, but the notification service is not ready. Reload and try again.",
       deviceSettings: "Device notification settings",
       deviceActive: "Notifications are enabled on this device.",
       deviceInactive: "Notifications are off on this device.",
