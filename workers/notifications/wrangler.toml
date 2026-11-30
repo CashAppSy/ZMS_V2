@@ -1,0 +1,11 @@
+name = "zms-v2-notifications"
+main = "index.mjs"
+compatibility_date = "2026-11-25"
+workers_dev = false
+preview_urls = false
+
+[vars]
+FIREBASE_PROJECT_ID = "zms-v2"
+
+[triggers]
+crons = ["*/5 * * * *"]

@@ -1,0 +1,33 @@
+/* ==========================================================================
+   PMS - RTL overrides. We aim for CSS logical properties everywhere, so this
+   file only holds small corrections for legacy physical rules.
+   ========================================================================== */
+
+html[dir="rtl"] .tbl th,
+html[dir="rtl"] .tbl td {
+  text-align: start;
+}
+
+html[dir="rtl"] .cal-day {
+  border-inline-end: 1px solid var(--border);
+}
+
+html[dir="rtl"] .kpi-card {
+  text-align: start;
+}
+
+/* The critical-path edge on a task row is an inset box-shadow, which is a
+   physical offset, so it lands on the wrong side of an Arabic row. */
+html[dir="rtl"] .vt-row.is-critical {
+  box-shadow: inset -3px 0 0 var(--danger);
+}
+
+/* Arabic font override */
+html[lang="ar"] .btn,
+html[lang="ar"] input,
+html[lang="ar"] select,
+html[lang="ar"] textarea { letter-spacing: 0; }
+
+@media (max-width: 720px) {
+  html[dir="rtl"] #sidebar.collapsed { --sidebar-hidden-offset: 100%; }
+}

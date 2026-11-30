@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://www.google-analytics.com https://www.googletagmanager.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss: http://localhost:8085 http://localhost:9099 http://127.0.0.1:8085 http://127.0.0.1:9099; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Program</title>
+<meta name="theme-color" content="#087d88">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/app-icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='80'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Zain-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Zain-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css?v=5713ee0286919783">
+<link rel="stylesheet" href="css/variables.css?v=c967b247e1006f2a">
+<link rel="stylesheet" href="css/base.css?v=1b77ee6273363b6b">
+<link rel="stylesheet" href="css/layout.css?v=95f5e169139d3fe7">
+<link rel="stylesheet" href="css/components.css?v=a8adb9c546438a6a">
+<link rel="stylesheet" href="css/views.css?v=3496aed009412be0">
+<link rel="stylesheet" href="css/auth.css?v=67da3649cc2edc95">
+<link rel="stylesheet" href="css/rtl.css?v=85fd6e1e3724f225">
+<link rel="stylesheet" href="css/print.css?v=c8ad27f474880df9">
+</head>
+<body>
+<div id="auth-root" role="dialog" aria-label="Sign in"></div>
+<div id="app-shell">
+  <aside id="sidebar" aria-label="Main navigation"></aside>
+  <div id="main-col">
+    <header id="topbar"></header>
+    <main id="view-root" tabindex="-1"></main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+
+<!-- Core -->
+<script src="js/core/namespace.js?v=3164e9a5be9c8ead"></script>
+<script src="js/core/ids.js?v=88114c2dda1fc12b"></script>
+<script src="js/core/utils.js?v=2d82832d20d68157"></script>
+<script src="js/core/event-bus.js?v=e6745e737b675336"></script>
+<!-- i18n resources first -->
+<script src="js/i18n/en.js?v=74fc5b174b12c7e8"></script>
+<script src="js/i18n/ar.js?v=8ea62a92fa20db71"></script>
+<script src="js/core/i18n.js?v=fdb31127626f4ca1"></script>
+<!-- Data layer -->
+<script src="js/data/schema.js?v=23eab03c5463d9d3"></script>
+<script src="js/data/migrations.js?v=5a8008b4957a46f7"></script>
+<script src="js/data/storage-idb.js?v=20fd322c35f586bf"></script>
+<script src="js/data/storage-file.js?v=f4498b451f74157e"></script>
+<script src="js/data/backup.js?v=a6dfea22205cdfcb"></script>
+<script src="js/data/seed.js?v=39c41fe6f922ccdd"></script>
+<script src="js/core/history.js?v=9297baac6dd766ec"></script>
+<script src="js/services/project-hierarchy.js?v=6f5e91ca19990916"></script>
+<script src="js/core/store.js?v=d66fe45914d14ed0"></script>
+<script src="js/data/repositories.js?v=df9fa25ce290c01f"></script>
+<!-- Services -->
+<script src="js/services/validation.js?v=12428634b0d09f1e"></script>
+<script src="js/services/progress.js?v=f7c94873465a0d0a"></script>
+<script src="js/services/program-progress.js?v=62be945569468032"></script>
+<script src="js/services/dependencies.js?v=68910ac46dec4793"></script>
+<script src="js/services/filter-engine.js?v=9f49b82f26b253af"></script>
+<script src="js/services/report-engine.js?v=1df3820c884c7de1"></script>
+<script src="js/services/export.js?v=6aa7c5bbe078e3c5"></script>
+<script src="js/services/sync.js?v=b763adad8b55e455"></script>
+<script src="js/services/network.js?v=ee950253fc2bf285"></script>
+<script src="js/cloud-config.js?v=a72ddfc124fd02c0"></script>
+<script src="js/services/sync-mirror.js?v=e48b890b5ac2d0b0"></script>
+<script src="js/services/sync-firestore.js?v=20079ad7c86e160b"></script>
+<!-- Infrastructure -->
+<script src="js/core/registry.js?v=939fb345b8390ac9"></script>
+<script src="js/core/router.js?v=2abadae447770745"></script>
+<!-- UI toolkit -->
+<script src="js/ui/dom.js?v=205900fb0edcd0e8"></script>
+<script src="js/ui/modal.js?v=240e7ac2ac120d80"></script>
+<script src="js/ui/toast.js?v=c79dffaf754cc2e1"></script>
+<script src="js/ui/loading-box.js?v=47b21b90f0323f19"></script>
+<script src="js/ui/dropdown.js?v=52c5e1416d86786d"></script>
+<script src="js/ui/form-builder.js?v=2df6bac1d69a28b3"></script>
+<script src="js/ui/table.js?v=128ce5d0901bbdd4"></script>
+<script src="js/ui/tree.js?v=4b304d5fef3c5ae0"></script>
+<script src="js/ui/charts.js?v=11cf1b8b4782191f"></script>
+<script src="js/ui/format.js?v=42a533ead51beabd"></script>
+<script src="js/ui/entity-editors.js?v=98fe3c6df4276902"></script>
+<script src="js/ui/sync-conflicts.js?v=ff0640fb5e15b305"></script>
+<script src="js/ui/field-types.js?v=86d2a3d5018ab875"></script>
+<script src="js/ui/task-detail.js?v=4542760c32bc684c"></script>
+<script src="js/ui/task-filter.js?v=403075ca24289dfc"></script>
+<!-- Auth -->
+<script src="js/core/auth.js?v=81b1cb742df3024a"></script>
+<script src="js/views/auth.js?v=4b098e395a7ee195"></script>
+<!-- Views -->
+<script src="js/views/dashboard.js?v=83cc6d6a29d758c7"></script>
+<script src="js/views/projects.js?v=084a210d4fb21d2e"></script>
+<script src="js/views/tasks-table.js?v=67585877ac08ce13"></script>
+<script src="js/views/tasks-kanban.js?v=ca267f0bd6791563"></script>
+<script src="js/views/tasks-gantt.js?v=70770195be1df261"></script>
+<script src="js/views/tasks-calendar.js?v=3d09c18c56c08af5"></script>
+<script src="js/views/meetings.js?v=990937163d05a066"></script>
+<script src="js/views/people.js?v=517ca1b2d135c671"></script>
+<script src="js/views/reports.js?v=16e8d82b7dca4561"></script>
+  <script src="js/views/settings-accounts.js?v=f1c15437adb25d52"></script>
+<script src="js/views/settings.js?v=495b4d9db38a5be3"></script>
+  <script src="js/views/activity.js?v=068a02f17a03285b"></script>
+<!-- App bootstrap -->
+<script src="js/ui/notifications.js?v=40918b3db74cb478"></script>
+<script src="js/core/app.js?v=37329c1e4d2b9973"></script>
+<script src="js/main.js?v=ebb123f73a449422"></script>
+</body>
+</html>

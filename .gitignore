@@ -1,0 +1,15 @@
+node_modules/
+pms-data.json
+sample-data/
+# Local emulator output
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Cloudflare Pages build output
+dist/
+.pages-build-*/
+.firebase/
+
+# Wrangler local state
+.wrangler/
