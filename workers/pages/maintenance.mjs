@@ -20,12 +20,12 @@ function maintenancePage(message) {
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
-    background: #f1f6f7; color: #142629; font: 1rem/1.6 system-ui, sans-serif; }
+    background: #f8fafc; color: #0f172a; font: 1rem/1.6 system-ui, sans-serif; }
   main { width: min(100%, 36rem); padding: clamp(1.5rem, 5vw, 3rem); background: white;
-    border: 1px solid #c7dcde; border-radius: 1rem; }
+    border: 1px solid #d5dde7; border-radius: 1rem; }
   h1 { margin-block: 0.5rem; line-height: 1.3; }
   .message { white-space: pre-wrap; overflow-wrap: anywhere; }
-  a { display: inline-block; margin-top: .5rem; color: #065c65; font-weight: 700; }
+  a { display: inline-block; margin-top: .5rem; color: #334155; font-weight: 700; }
 </style>
 </head>
 <body><main>

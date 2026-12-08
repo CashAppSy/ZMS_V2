@@ -160,11 +160,11 @@
     return card;
   }
 
-  // Big Zain-colored overall-progress ring (centerpiece of the dashboard).
+  // Overall-progress ring (centerpiece of the dashboard).
   function overallCard(percent, rootCount) {
     var card = h("div.card.chart-card.overall-ring-card");
     var head = h("div.card-header", [h("div.card-title", { text: t("dashboard.overallProgress") })]);
-    var ring = PMS.charts.ring(percent, { size: 210, thick: 26, color: "#23AEB7" });
+    var ring = PMS.charts.ring(percent, { size: 210, thick: 26, color: "var(--primary)" });
     ring.style.display = "block";
     var body = h("div.card-body", [
       ring,
