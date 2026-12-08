@@ -1474,8 +1474,12 @@ test('Tasks defaults to created work before assigned work and includes both subt
   const ids=[...root.querySelectorAll('.vt-row[data-id]')].map(row=>row.dataset.id);
   assert.deepEqual(new Set(ids.slice(0,3)),new Set(['created','child','created-step']));
   assert.deepEqual(new Set(ids.slice(3)),new Set(['assigned','assigned-step']));
-  root.querySelector('button[aria-pressed="true"]').click();
+  assert.equal(root.querySelector('.task-scope-options [aria-pressed="true"]').textContent,p.i18n.t('tasks.myTasksFilter'));
+  root.querySelector('.task-scope-options [aria-pressed="false"]').click();
   assert.ok(root.querySelector('.vt-row[data-id="unrelated"]'));
+  assert.equal(w.document.activeElement.textContent,p.i18n.t('tasks.allTasksFilter'));
+  root.querySelector('.task-scope-options [aria-pressed="false"]').click();
+  assert.equal(root.querySelector('.vt-row[data-id="unrelated"]'),null);
   off();
  } finally {dom.window.close();}
 });

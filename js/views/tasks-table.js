@@ -143,11 +143,27 @@
     header.appendChild(actions);
     container.appendChild(header);
     if (!state.scope && PMS.auth.currentUser()) {
-      container.appendChild(h("button.btn.btn-sm" + (state.personal ? ".btn-primary" : ""), {
-        type: "button", text: t("tasks.myTasksFilter"),
-        attrs: { "aria-pressed": String(state.personal) },
-        on: { click: function () { state.personal = !state.personal; render(container); } }
-      }));
+      var scopeControl = h("div.task-scope-control");
+      var options = h("div.segmented.task-scope-options", {
+        attrs: { role: "group", "aria-label": t("tasks.taskScope") }
+      });
+      [true, false].forEach(function (personal) {
+        var selected = state.personal === personal;
+        options.appendChild(h("button" + (selected ? ".active" : ""), {
+          type: "button", text: t(personal ? "tasks.myTasksFilter" : "tasks.allTasksFilter"),
+          attrs: { "aria-pressed": String(selected) },
+          on: { click: function () {
+            if (selected) return;
+            state.personal = personal;
+            if (!personal) state.query = {};
+            render(container);
+            container.querySelector('.task-scope-options [aria-pressed="true"]').focus();
+          } }
+        }));
+      });
+      scopeControl.appendChild(options);
+      if (state.personal) scopeControl.appendChild(h("span.task-scope-hint", { text: t("tasks.myTasksHint") }));
+      container.appendChild(scopeControl);
     }
     if (state.scope) {
       var scopeLabels = { mine: "dashboard.mineToday", overdue: "dashboard.kpiOverdue", week: "dashboard.kpiDueThisWeek" };

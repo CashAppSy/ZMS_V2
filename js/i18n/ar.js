@@ -167,6 +167,8 @@
     },
     tasks: {
       myTasksFilter: "مهامي",
+      taskScope: "نطاق المهام", allTasksFilter: "عرض كل المهام",
+      myTasksHint: "تظهر المهام التي أنشأتها أو المسندة إليك. اختر «عرض كل المهام» لإلغاء الفلاتر.",
       cardLayout: "عرض البطاقات",
       moreCards: "عرض المزيد من المهام", noCards: "لا توجد مهام مطابقة",
       title: "المهام", newTask: "مهمة جديدة", editTask: "تعديل مهمة",

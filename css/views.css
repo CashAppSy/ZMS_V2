@@ -412,3 +412,34 @@ html[dir="rtl"] .switch input:checked + .slider::before { transform: translateX(
 .task-scope-link { color: inherit; text-decoration: none; }
 .task-scope-link:hover, .task-scope-link:focus-visible { border-color: var(--primary); }
 .task-card-title { justify-content: flex-start; text-align: start; white-space: normal; }
+
+
+.task-scope-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-block-end: 14px;
+}
+
+.task-scope-options button {
+  min-height: 36px;
+}
+
+.task-scope-options button[aria-pressed="false"] {
+  color: var(--text);
+}
+
+.task-scope-options button[aria-pressed="false"]:hover {
+  background: var(--bg-elevated);
+}
+
+.task-scope-options button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.task-scope-hint {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}

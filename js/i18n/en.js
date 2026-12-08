@@ -168,6 +168,8 @@
     },
     tasks: {
       myTasksFilter: "My tasks",
+      taskScope: "Task scope", allTasksFilter: "Show all tasks",
+      myTasksHint: "Shows tasks you created or that are assigned to you. Select Show all tasks to clear filters.",
       cardLayout: "Card view",
       moreCards: "Show more tasks", noCards: "No matching tasks",
       title: "Tasks", newTask: "New task", editTask: "Edit task",
