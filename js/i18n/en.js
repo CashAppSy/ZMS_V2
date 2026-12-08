@@ -167,6 +167,7 @@
       openPillar: "Open {name}"
     },
     tasks: {
+      myTasksFilter: "My tasks",
       cardLayout: "Card view",
       moreCards: "Show more tasks", noCards: "No matching tasks",
       title: "Tasks", newTask: "New task", editTask: "Edit task",

@@ -1453,3 +1453,29 @@ test('notification scan reads only changed tasks and falls back when journal his
  await cycle(db,new Date('2026-11-30T14:00Z'));
  assert.equal(scans,4);
 });
+
+test('Tasks defaults to created work before assigned work and includes both subtask representations', () => {
+ const {dom,w,p}=appFixture();
+ try {
+  const user={...p.auth.currentUser(),cloudUid:'me',personId:'my-person'};
+  p.auth.currentUser=()=>user;
+  const assigned={id:'assigned',title:'Assigned',createdByCloudUid:'other',assignees:['my-person'],status:'todo'};
+  const created={id:'created',title:'Created',createdByCloudUid:'me',assignees:['my-person'],status:'todo'};
+  const unrelated={id:'unrelated',title:'Unrelated',createdByCloudUid:'other',status:'todo'};
+  const child={id:'child',title:'Child',parentTaskId:'unrelated',createdByCloudUid:'me',status:'todo'};
+  p.store.data.tasks=[assigned,created,unrelated,child];
+  p.store.data.subtasks=[
+    {id:'created-step',taskId:'unrelated',title:'My step',createdByCloudUid:'me',status:'todo'},
+    {id:'assigned-step',taskId:'assigned',title:'Assigned step',createdByCloudUid:'other',status:'todo'},
+    {id:'unrelated-step',taskId:'unrelated',title:'Other step',createdByCloudUid:'other',status:'todo'}
+  ];
+  const root=w.document.getElementById('view-root');
+  const off=p.registry.getView('tasks').render(root);
+  const ids=[...root.querySelectorAll('.vt-row[data-id]')].map(row=>row.dataset.id);
+  assert.deepEqual(new Set(ids.slice(0,3)),new Set(['created','child','created-step']));
+  assert.deepEqual(new Set(ids.slice(3)),new Set(['assigned','assigned-step']));
+  root.querySelector('button[aria-pressed="true"]').click();
+  assert.ok(root.querySelector('.vt-row[data-id="unrelated"]'));
+  off();
+ } finally {dom.window.close();}
+});

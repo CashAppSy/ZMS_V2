@@ -166,6 +166,7 @@
       openPillar: "فتح {name}"
     },
     tasks: {
+      myTasksFilter: "مهامي",
       cardLayout: "عرض البطاقات",
       moreCards: "عرض المزيد من المهام", noCards: "لا توجد مهام مطابقة",
       title: "المهام", newTask: "مهمة جديدة", editTask: "تعديل مهمة",

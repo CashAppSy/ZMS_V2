@@ -28,6 +28,8 @@
   var state = {
     query: {},
     scope: "",
+    personal: true,
+    account: null,
     mobileTable: false,
     sortKey: "number",
     sortDir: "asc",
@@ -73,6 +75,32 @@
     ];
   }
 
+  function personalView() {
+    return state.personal && !state.scope && !!PMS.auth.currentUser();
+  }
+
+  function personalRank(row, user) {
+    var created = row.createdByCloudUid && user.cloudUid
+      ? row.createdByCloudUid === user.cloudUid
+      : (user.id && row.createdBy === user.id) || (user.personId && row.createdByPersonId === user.personId);
+    if (created) return 0;
+    return user.personId && (row.assignees || []).includes(user.personId) ? 1 : 2;
+  }
+
+  function personalSubtasks(tasks) {
+    var parents = new Map(tasks.map(function (task) { return [task.id, task]; }));
+    return PMS.repos.subtasks.all().flatMap(function (subtask) {
+      var parent = parents.get(subtask.taskId);
+      if (!parent) return [];
+      return [Object.assign({}, subtask, {
+        subtaskParent: parent,
+        parentTaskId: parent.id,
+        projectId: parent.projectId,
+        assignees: Array.isArray(subtask.assignees) ? subtask.assignees : parent.assignees
+      })];
+    });
+  }
+
   function filteredRows() {
     var all = PMS.repos.tasks.all();
     var q = state.query;
@@ -95,10 +123,12 @@
     };
     if (state.scope) all = eng.dashboardTasks(all, state.scope,
       (PMS.auth.currentUser() || {}).personId, PMS.utils.todayISO());
+    var user = PMS.auth.currentUser();
+    if (personalView()) all = all.concat(personalSubtasks(all)).filter(function (row) { return personalRank(row, user) < 2; });
     var out = eng.filterTasks(all, criteria, PMS.store.data);
     // sort
     var sorted = eng.sortTasks(out, state.sortKey, state.sortDir, PMS.store.data);
-    return sorted;
+    return personalView() ? sorted.sort(function (a, b) { return personalRank(a, user) - personalRank(b, user); }) : sorted;
   }
 
   function render(container) {
@@ -112,6 +142,13 @@
     }
     header.appendChild(actions);
     container.appendChild(header);
+    if (!state.scope && PMS.auth.currentUser()) {
+      container.appendChild(h("button.btn.btn-sm" + (state.personal ? ".btn-primary" : ""), {
+        type: "button", text: t("tasks.myTasksFilter"),
+        attrs: { "aria-pressed": String(state.personal) },
+        on: { click: function () { state.personal = !state.personal; render(container); } }
+      }));
+    }
     if (state.scope) {
       var scopeLabels = { mine: "dashboard.mineToday", overdue: "dashboard.kpiOverdue", week: "dashboard.kpiDueThisWeek" };
       container.appendChild(h("div.toolbar", [
@@ -154,26 +191,28 @@
 
     // toolbar: grouping + columns + export
     var toolbar = h("div.toolbar");
-    toolbar.appendChild(h("span.u-muted", { text: t("tasks.groupBy") }));
-    var groupSel = h("select.select", { on: { change: function (e) { state.group = e.target.value; render(container); } } });
-    groupSel.appendChild(h("option", { value: "none", text: "—" }));
-    groupSel.appendChild(h("option", { value: "project", text: t("tasks.project") }));
-    groupSel.appendChild(h("option", { value: "status", text: t("common.status") }));
-    groupSel.appendChild(h("option", { value: "priority", text: t("common.priority") }));
-    groupSel.value = state.group;
-    toolbar.appendChild(groupSel);
+    if (!personalView()) {
+      toolbar.appendChild(h("span.u-muted", { text: t("tasks.groupBy") }));
+      var groupSel = h("select.select", { on: { change: function (e) { state.group = e.target.value; render(container); } } });
+      groupSel.appendChild(h("option", { value: "none", text: "—" }));
+      groupSel.appendChild(h("option", { value: "project", text: t("tasks.project") }));
+      groupSel.appendChild(h("option", { value: "status", text: t("common.status") }));
+      groupSel.appendChild(h("option", { value: "priority", text: t("common.priority") }));
+      groupSel.value = state.group;
+      toolbar.appendChild(groupSel);
 
+      toolbar.appendChild(h("button.btn.btn-sm.btn-ghost", {
+        text: t("tasks.collapseAllSubtasks"),
+        attrs: { title: t("tasks.collapseAllSubtasks") },
+        on: { click: function () { setAllSubtasks(true); } }
+      }));
+      toolbar.appendChild(h("button.btn.btn-sm.btn-ghost", {
+        text: t("tasks.expandAllSubtasks"),
+        attrs: { title: t("tasks.expandAllSubtasks") },
+        on: { click: function () { setAllSubtasks(false); } }
+      }));
+    }
     toolbar.appendChild(columnDropdown());
-    toolbar.appendChild(h("button.btn.btn-sm.btn-ghost", {
-      text: t("tasks.collapseAllSubtasks"),
-      attrs: { title: t("tasks.collapseAllSubtasks") },
-      on: { click: function () { setAllSubtasks(true); } }
-    }));
-    toolbar.appendChild(h("button.btn.btn-sm.btn-ghost", {
-      text: t("tasks.expandAllSubtasks"),
-      attrs: { title: t("tasks.expandAllSubtasks") },
-      on: { click: function () { setAllSubtasks(false); } }
-    }));
     toolbar.appendChild(h("button.btn.btn-sm.btn-ghost", { text: t("reports.exportCsv"), on: { click: exportCsv } }));
     toolbar.appendChild(h("span.grow"));
     toolbar.appendChild(h("span.u-muted", { text: t("common.savedFilters") + ":" }));
@@ -208,13 +247,13 @@
       rows.slice(shown, shown + 30).forEach(function (row) {
         cards.appendChild(h("article.card.card-body.stack", [
           h("button.btn.btn-ghost.task-card-title", { type: "button", text: row.title, on: {
-            click: function () { PMS.taskDetail.open(row.id); }
+            click: function () { PMS.taskDetail.open(row.subtaskParent ? row.subtaskParent.id : row.id); }
           } }),
           h("div.u-flex", { style: { gap: "12px", flexWrap: "wrap" } }, [
             PMS.vformat.statusBadge(row.status, "task"),
             h("span", { text: t("tasks.dueDate") + " · " + (PMS.utils.formatDate(row.dueDate, PMS.i18n) || "—") })
           ]),
-          dependencyCardInfo(row)
+          row.subtaskParent ? h("span.u-muted", { text: row.subtaskParent.title }) : dependencyCardInfo(row)
         ]));
       });
       shown += 30;
@@ -313,7 +352,12 @@
       // defeat the fold and re-list them as top-level tasks.
       var present = {};
       dataRows.forEach(function (r) { present[r.id] = true; });
-      if (!state.group || state.group === "none") {
+      if (personalView()) {
+        dataRows.forEach(function (row) {
+          visual.push({ type: "row", row: row, depth: row.parentTaskId ? 1 : 0,
+            height: row.parentTaskId ? SUB_H : ROW_H });
+        });
+      } else if (!state.group || state.group === "none") {
         dataRows.filter(function (r) { return !r.parentTaskId; }).forEach(function (r) { push(r, 0); });
         dataRows.filter(function (r) { return !!r.parentTaskId; }).forEach(function (r) {
           if (!present[r.parentTaskId]) push(r, 0);
@@ -399,7 +443,7 @@
     // start rewriting it; the detail view carries an explicit Edit button, and the
     // row's own pencil still goes straight to the editor.
     rowEl.addEventListener("dblclick", function () {
-      PMS.taskDetail.open(row.id);
+      PMS.taskDetail.open(row.subtaskParent ? row.subtaskParent.id : row.id);
     });
     return rowEl;
   }
@@ -427,6 +471,11 @@
     if (item && item.hasKids) titleWrap.appendChild(subtaskToggle(row, item));
     else if (item && item.depth) titleWrap.appendChild(h("span.vt-twisty.vt-twisty-leaf", { text: "•" }));
     titleWrap.appendChild(h("span.u-ellipsis", { text: row.title }));
+    if (row.subtaskParent) {
+      titleWrap.appendChild(h("span.chip.u-ellipsis", { text: row.subtaskParent.title }));
+      cell.appendChild(titleWrap);
+      return cell;
+    }
     if (item && item.hasKids) {
       titleWrap.appendChild(h("span.badge", {
         text: (item.isCollapsed ? "▸ " : "▾ ") + item.kidCount
@@ -475,6 +524,7 @@
   }
 
   function cellStatus(row) {
+    if (row.subtaskParent) return PMS.vformat.statusBadge(row.status, "task");
     var statuses = PMS.store.data.taskStatuses || [];
     var sel = h("select.select.vt-status", { value: row.status });
     sel.style.width = "100%";
@@ -577,7 +627,7 @@
 
   function cellProgress(row) {
     var d = PMS.store.data;
-    var p = PMS.programProgress.taskProgress(d, row);
+    var p = row.subtaskParent ? Number(row.progress) || 0 : PMS.programProgress.taskProgress(d, row);
     var st = (d.taskStatuses || []).find(function (s) { return s.key === row.status; });
     var color = st && st.color ? st.color : "var(--primary)";
     var wrap = h("span.u-flex", { style: { gap: "6px" } });
@@ -647,7 +697,7 @@
       return {
         title: r.title, project: p ? p.name : "", status: r.status, priority: r.priority,
         dueDate: r.dueDate, estimatedHours: r.estimatedHours, actualHours: r.actualHours,
-        progress: PMS.programProgress.taskProgress(PMS.store.data, r)
+        progress: r.subtaskParent ? r.progress : PMS.programProgress.taskProgress(PMS.store.data, r)
       };
     });
     PMS.exportService.downloadCSV("tasks.csv", data, ["title", "project", "status", "priority", "dueDate", "estimatedHours", "actualHours", "progress"]);
@@ -674,6 +724,13 @@
     icon: "☑",
     nav: true,
     render: function (container, params) {
+      var user = PMS.auth.currentUser();
+      var account = user && (user.cloudUid || user.id);
+      if (state.account !== account) {
+        state.account = account;
+        state.personal = true;
+        state.query = {};
+      }
       var scope = params && params.scope;
       scope = ["mine", "overdue", "week"].includes(scope) ? scope : "";
       if (scope !== state.scope) state.query = {};
@@ -687,7 +744,10 @@
           ["tasks", "subtasks", "projects", "meetings", "people", "departments", "users", "settings", "taskStatuses", "priorities", "customFieldDefs", "savedFilters"])) return;
         PMS.dom.refresh(container, function () { render(container); });
       });
-      return function () { off(); };
+      return function () {
+        off();
+        if (PMS.router.current !== "/tasks") state.personal = true;
+      };
     }
   };
 
