@@ -6,7 +6,7 @@
   PMS.i18nFiles = PMS.i18nFiles || {};
 
   PMS.i18nFiles.ar = {
-    app: { name: "برنامج رقمي" },
+    app: { name: "ZMS · البرنامج الرقمي" },
     notifications: {
       deviceInstallationAuthFailed: "رفض Google مصادقة تسجيل الجهاز بعد تجديدها. ما زال مركز الإشعارات متاحًا داخل ZMS.",
       finishRegistration: "إكمال تسجيل الجهاز",

@@ -19,6 +19,8 @@ For manual local development, run `npm run emulators` and, in a second terminal,
 
 ## Cloudflare Pages deployment
 
+The shareable ZMS V2 address is https://zms-workspace.pages.dev/.
+
 1. In Firebase project `zms-v2`, create the default Firestore database and enable Email/Password under Authentication → Sign-in method.
 2. With an authorized Firebase CLI account, run `npx firebase deploy --only firestore:rules --project zms-v2`.
 3. Run `npm run version:assets` after client changes, then `npm run build:pages`. Upload `dist/` to Cloudflare Pages or configure its Git integration with `npm run build:pages` as the build command and `dist` as the output directory.
@@ -193,7 +195,7 @@ The configuration exposes no public Worker URL. Device push is best-effort and c
 
 ## Manual maintenance mode
 
-The Pages build includes an advanced-mode Worker. In the Cloudflare Pages project **zms-v2**, edit **Settings → Variables and Secrets → Production**:
+The Pages build includes an advanced-mode Worker. In the Cloudflare Pages project for the hostname you want to manage, edit **Settings → Variables and Secrets → Production**:
 
 - Set `ZMS_MAINTENANCE` to `true` to close the application and display the maintenance page. Set it to `false` to reopen it.
 - Optionally set `ZMS_MAINTENANCE_MESSAGE` as text. The Worker displays it as text and accepts multiple lines.
@@ -205,4 +207,4 @@ The maintenance page returns HTTP 503 and is never cached. The browser checks th
 
 The GitHub Actions workflow builds the project site at `https://cashappsy.github.io/ZMS_V2/` from `main`. In repository **Settings → Pages**, set the source to **GitHub Actions**. Add `cashappsy.github.io` to the authorized domains in Firebase Authentication for project `zms-v2`.
 
-Use `node scripts/build-pages.js --github` to build the static bundle. Its PWA and asset paths are scoped to `/ZMS_V2/`. The GitHub-hosted app checks the maintenance status at `https://zms-v2.pages.dev/_zms/maintenance` before loading workspace data, and it uses the same Firebase project and notification Worker. Cloudflare Pages still serves the maintenance endpoint and accepts the GitHub Pages origin for that check. Changes to the maintenance setting are applied by redeploying Cloudflare Pages.
+Use `node scripts/build-pages.js --github` to build the static bundle. Its PWA and asset paths are scoped to `/ZMS_V2/`. The GitHub-hosted app checks the maintenance status at `https://zms-v2.pages.dev/_zms/maintenance` before loading workspace data, and it uses the same Firebase project and notification Worker. The legacy Pages project still serves this endpoint for GitHub Pages. The shareable Cloudflare hostname has its own maintenance binding. Changes to the maintenance setting are applied by redeploying Cloudflare Pages.

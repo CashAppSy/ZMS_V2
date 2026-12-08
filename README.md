@@ -1,6 +1,8 @@
-# Digital Program (PMS)
+# ZMS · Digital Program
 
-A complete, offline project-management system built with **pure vanilla HTML/CSS/JavaScript** — no frameworks, no build tools, no npm, no CDN. Open `index.html` by double-clicking it and it runs directly from the filesystem (`file://` protocol).
+ZMS is a bilingual project and task management workspace. Teams organize projects into pillars, assign and track work, manage dependencies, and review progress in table, Kanban, Gantt, and calendar views. The hosted app uses Firebase Authentication and Firestore, and can be installed as a PWA.
+
+[Open ZMS](https://zms-workspace.pages.dev/)
 
 For development requirements, regression tests, and deployment checks, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
