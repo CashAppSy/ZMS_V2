@@ -19,7 +19,7 @@ For manual local development, run `npm run emulators` and, in a second terminal,
 
 ## Cloudflare Pages deployment
 
-The shareable ZMS V2 address is https://zms-workspace.pages.dev/.
+The public TaskOrbit address is https://taskorbit-app.pages.dev/.
 
 1. In Firebase project `zms-v2`, create the default Firestore database and enable Email/Password under Authentication → Sign-in method.
 2. With an authorized Firebase CLI account, run `npx firebase deploy --only firestore:rules --project zms-v2`.

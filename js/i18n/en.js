@@ -7,7 +7,7 @@
   PMS.i18nFiles = PMS.i18nFiles || {};
 
   PMS.i18nFiles.en = {
-    app: { name: "ZMS · Digital Program" },
+    app: { name: "TaskOrbit" },
     notifications: {
       deviceInstallationAuthFailed: "Google rejected device registration after refreshing its credentials. The in-app inbox is still available.",
       finishRegistration: "Complete device registration",

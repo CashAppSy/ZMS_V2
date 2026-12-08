@@ -34,9 +34,6 @@
   color: var(--text);
 }
 
-/* The wordmark is sized by height and given its width by the aspect ratio,
-   so it scales cleanly and never distorts. `max-width: 100%` keeps it inside
-   the card on a narrow screen. */
 .auth-logo {
   font-size: 1rem;
   display: inline-flex;

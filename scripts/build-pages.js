@@ -8,7 +8,7 @@ const github = process.argv.includes("--github");
 const staging = fs.mkdtempSync(path.join(root, ".pages-build-"));
 
 try {
-  for (const entry of ["index.html", "manifest.webmanifest", "service-worker.js", "offline.html", "assets", "css", "fonts", "js"]) {
+  for (const entry of ["index.html", "manifest.webmanifest", "service-worker.js", "offline.html", "assets", "css", "js"]) {
     fs.cpSync(path.join(root, entry), path.join(staging, entry), { recursive: true });
   }
   if (!github) {
@@ -16,7 +16,7 @@ try {
     fs.writeFileSync(path.join(staging, "_routes.json"), JSON.stringify({
       version: 1,
       include: ["/*"],
-      exclude: ["/assets/*", "/css/*", "/fonts/*", "/js/*", "/manifest.webmanifest", "/offline.html", "/service-worker.js"]
+      exclude: ["/assets/*", "/css/*", "/js/*", "/manifest.webmanifest", "/offline.html", "/service-worker.js"]
     }, null, 2));
   }
   // The published site uses HTTPS Firebase endpoints. Local development serves the source tree.

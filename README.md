@@ -1,8 +1,8 @@
-# ZMS · Digital Program
+# TaskOrbit
 
-ZMS is a bilingual project and task management workspace. Teams organize projects into pillars, assign and track work, manage dependencies, and review progress in table, Kanban, Gantt, and calendar views. The hosted app uses Firebase Authentication and Firestore, and can be installed as a PWA.
+TaskOrbit is a bilingual project and task management workspace. Teams organize projects into pillars, assign and track work, manage dependencies, and review progress in table, Kanban, Gantt, and calendar views. The hosted app uses Firebase Authentication and Firestore, and can be installed as a PWA.
 
-[Open ZMS](https://zms-workspace.pages.dev/)
+[Open TaskOrbit](https://taskorbit-app.pages.dev/)
 
 For development requirements, regression tests, and deployment checks, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -238,7 +238,7 @@ role/membership boundary that the browser cannot override:
 
 - **Team-membership gate**: the `zms_*` shared datasets are readable only by
   *active* users whose uid exists in `zms_auth_users` (accounts created through the
-  app). A random Firebase account that never joined ZMS gets nothing. Deleting or
+  app). A random Firebase account that never joined TaskOrbit gets nothing. Deleting or
   deactivating the account record therefore **revokes access immediately**
   (`ZMS-RT-02`, even without the cloud functions).
 - **Role-gated writes** (`ZMS-RT-01/-06`): shared datasets and `zms_meta` can be

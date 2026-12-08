@@ -16,7 +16,7 @@ function maintenancePage(message) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>الموقع تحت الصيانة · ZMS</title>
+<title>الموقع تحت الصيانة · TaskOrbit</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
@@ -29,7 +29,7 @@ function maintenancePage(message) {
 </style>
 </head>
 <body><main>
-<strong lang="en" dir="ltr">ZMS · Digital Program</strong>
+<strong lang="en" dir="ltr">TaskOrbit</strong>
 <h1>الموقع تحت الصيانة حاليًا</h1>
 <p lang="en" dir="ltr">The site is under maintenance.</p>
 ${details}

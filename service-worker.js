@@ -25,7 +25,7 @@ self.addEventListener("push", event => {
   let message;
   try { message = event.data?.json(); } catch { return; }
   if (message?.data?.kind !== "zms-inbox") return;
-  event.waitUntil(self.registration.showNotification("ZMS · Digital Program", {
+  event.waitUntil(self.registration.showNotification("TaskOrbit", {
     body: "You have a new notification. لديك إشعار جديد.",
     icon: new URL("assets/app-icon-192.png", scope).href,
     tag: message.data.key

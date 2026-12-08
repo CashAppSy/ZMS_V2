@@ -5,12 +5,8 @@
    ========================================================================== */
 
 :root {
-  /* Zain is the one typeface in the app, for Latin and Arabic alike - the
-     faces carry both scripts, so the Arabic stack needs no separate family.
-     The generic sans-serif is only a safety net for the moment before the
-     webfont arrives, or if the font file itself fails to load. */
-  --font-sans: "Zain", "Segoe UI", Tahoma, Arial, sans-serif;
-  --font-arabic: "Zain", "Segoe UI", Tahoma, "Cairo", sans-serif;
+  --font-sans: system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-arabic: Tahoma, "Segoe UI", system-ui, Arial, sans-serif;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -45,13 +41,10 @@
   --prio-high: #f97316;
   --prio-urgent: #ef4444;
 
-  /* Zain brand identity (theme-independent) */
-  --zain-teal: #23AEB7;
-  --zain-purple: #344C98;
   --brand-grad: linear-gradient(135deg, #23AEB7 0%, #344C98 100%);
 }
 
-/* ---------- Light theme (Zain-inspired) ---------- */
+/* ---------- Light theme ---------- */
 :root,
 [data-theme="light"] {
   --bg: #f3f7f8;
@@ -91,7 +84,7 @@
   --shadow-lg: 0 12px 32px rgba(11, 40, 46, 0.16);
 }
 
-/* ---------- Dark theme (Zain-inspired deep navy + bright teal) ---------- */
+/* ---------- Dark theme ---------- */
 [data-theme="dark"] {
   --bg: #0b1220;
   --bg-elevated: #101a2c;
