@@ -1,6 +1,6 @@
 # TaskOrbit
 
-TaskOrbit is a bilingual project and task management workspace. Teams organize projects into pillars, assign and track work, manage dependencies, and review progress in table, Kanban, Gantt, and calendar views. The hosted app uses Firebase Authentication and Firestore, and can be installed as a PWA.
+TaskOrbit is a bilingual project and task management workspace. Teams organize work into projects and subprojects, assign and track tasks, manage dependencies, and review progress in table, Kanban, Gantt, and calendar views. The hosted app uses Firebase Authentication and Firestore, and can be installed as a PWA.
 
 [Open TaskOrbit](https://taskorbit-app.pages.dev/)
 
