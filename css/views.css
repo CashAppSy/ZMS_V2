@@ -443,3 +443,31 @@ html[dir="rtl"] .switch input:checked + .slider::before { transform: translateX(
   color: var(--text-muted);
   font-size: 0.875rem;
 }
+
+.vt-td-compact { padding-block: 2px; }
+
+.task-deps-button {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.task-deps-held {
+  background: var(--warning-soft);
+  color: var(--text);
+  border-color: var(--warning);
+}
+
+.task-deps-list { list-style: none; padding: 0; margin: 0; }
+.task-deps-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--border);
+}
+.task-deps-item .dep-chip { max-width: 100%; }
+.task-deps-item .dep-task-name { white-space: normal; overflow-wrap: anywhere; }

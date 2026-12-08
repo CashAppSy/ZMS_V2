@@ -14,6 +14,7 @@
   // Whole-program facts (the critical path, blocking predecessors) resolved once
   // per render rather than once per row or cell.
   var netAnalysis = null;
+  var dependencyData = null;
 
   // The task's stable number, so a row can be pointed at out loud ("task 12").
   // The full id sits in the tooltip for anyone who needs to copy it.
@@ -300,7 +301,8 @@
     // Same reasoning for the network: one analysis for the whole render. It is
     // cached on the data version inside the service too, so this is just
     // handing the same answer to the row builders.
-    netAnalysis = PMS.dependencies.analyzeCached(PMS.store.data);
+    dependencyData = PMS.repos.scopedData();
+    netAnalysis = PMS.dependencies.analyzeCached(dependencyData);
 
     // Header (grid, sticky)
     var head = h("div.vt-head", { style: { gridTemplateColumns: template } });
@@ -325,16 +327,8 @@
     var GROUP_H = 34;    // a group header
     var dataRows = rows;
 
-    // true when the user narrowed the list down: sub-tasks then follow the
-    // SAME filter instead of dumping every child of a matching parent.
-    function filtering() {
-      var q = state.query || {};
-      return !!(q.search || q.projectId || q.statusKey || q.priorityKey || q.assigneeId || q.lateOnly);
-    }
-    function matchesQuery(task) {
-      if (!filtering()) return true;
-      return dataRows.some(function (r) { return r.id === task.id; });
-    }
+    // Child rows must match the same criteria as their parents are tested against.
+    var matchingIds = new Set(dataRows.map(function (row) { return row.id; }));
     function childrenOf(parentId) {
       return PMS.repos.tasks.children(parentId).slice().sort(function (a, b) {
         var byStatus = String(a.status || "").localeCompare(String(b.status || ""));
@@ -349,7 +343,7 @@
     function buildVisual() {
       var visual = [];
       function push(task, depth) {
-        var kids = childrenOf(task.id).filter(matchesQuery);
+        var kids = childrenOf(task.id).filter(function (child) { return matchingIds.has(child.id); });
         var collapsed = isCollapsed(task.id);
         visual.push({
           type: "row", row: task, depth: depth,
@@ -449,7 +443,7 @@
       rowEl.style.paddingInlineStart = (8 + (depth - 1) * 18) + "px";
     }
     visible.forEach(function (col) {
-      var cell = h("div.vt-td");
+      var cell = h("div.vt-td" + (col.key === "status" || col.key === "dependencies" ? ".vt-td-compact" : ""));
       if (col.render) cell.appendChild(col.render(row, rowEl, item));
       else cell.textContent = "";
       rowEl.appendChild(cell);
@@ -571,20 +565,7 @@
         changed.then(function () { sel.disabled = false; });
       } else if (changed && changed.error) sel.value = row.status;
     });
-    // The status a task is really in, above the one it is filed under. A blocked
-    // task keeps its own status in the dropdown, but "Blocked" is what governs
-    // it until the dependency is met, so it gets the status pill treatment -
-    // same shape as every other status in the app - and the hover names the
-    // predecessors holding it. Derived from PMS.dependencies.blocking, the same
-    // call the refusal path reads, so the two can never disagree.
-    var held = PMS.dependencies.blocking(PMS.store.data, row);
-    if (!held.length) return sel;
-    var wrapEl = h("div.u-flex", {
-      style: { flexDirection: "column", alignItems: "stretch", gap: "3px" }
-    });
-    wrapEl.appendChild(PMS.vformat.blockedBadge(held, { glyph: true }));
-    wrapEl.appendChild(sel);
-    return wrapEl;
+    return sel;
   }
 
   function statusName(key) {
@@ -612,22 +593,63 @@
     return h("span.u-muted", { text: "-" });
   }
 
-  // What this task waits on, what waits on it, and whether it is on the
-  // critical path or held up. The analysis is worked out once for the whole
-  // render, not per row: it is a whole-program question and re-running it for
-  // every row would be a full network pass per line of the table.
   function cellDependencies(row) {
-    var wrap = h("span.u-flex", { style: { gap: "4px", flexWrap: "wrap", alignItems: "center" } });
-    var preds = PMS.dependencies.predecessors(row);
-    var succs = PMS.dependencies.successors(PMS.store.data, row.id);
-    if (!preds.length && !succs.length && !PMS.dependencies.isCritical(netAnalysis, row.id)) {
-      return h("span.u-muted", { text: "-" });
-    }
-    wrap.appendChild(PMS.vformat.depSummary(PMS.store.data, row, numberMap));
-    PMS.vformat.depMarkers(PMS.store.data, row, netAnalysis).forEach(function (m) {
-      wrap.appendChild(m);
+    var data = dependencyData;
+    var deps = PMS.dependencies;
+    var predecessors = deps.predecessors(row);
+    var successors = deps.successors(data, row.id);
+    var critical = deps.isCritical(netAnalysis, row.id);
+    if (!predecessors.length && !successors.length && !critical) return h("span.u-muted", { text: "—" });
+
+    var blockers = deps.blocking(data, row, "done");
+    var holdsStart = blockers.some(function (link) { return link.dep.type === "FS" || link.dep.type === "SS"; });
+    var hold = holdsStart ? "deps.startHeld" : blockers.length ? "deps.finishHeld" : "";
+    var summary = hold ? t(hold) : t("deps.linkCount", { n: predecessors.length + successors.length });
+    if (critical && !predecessors.length && !successors.length) summary = t("deps.critical");
+    return h("button.btn.btn-sm.task-deps-button" + (hold ? ".task-deps-held" : ""), {
+      type: "button", text: summary,
+      attrs: { "aria-label": t("deps.detailsFor", { task: row.title }) + " · " + summary, "aria-haspopup": "dialog" },
+      on: { click: function () { openDependencies(row, data, predecessors, successors, hold, critical); } }
     });
-    return wrap;
+  }
+
+  function openDependencies(row, data, predecessors, successors, hold, critical) {
+    var deps = PMS.dependencies;
+    var tasksById = new Map((data.tasks || []).map(function (task) { return [task.id, task]; }));
+    var body = h("div.stack");
+    if (hold) body.appendChild(h("p.u-bold", { text: t(hold) }));
+    if (critical) body.appendChild(h("p.u-muted", { text: t(netAnalysis.estimated ? "deps.criticalEstimate" : "deps.critical") }));
+    function section(key, links, incoming) {
+      if (!links.length) return;
+      var list = h("ul.task-deps-list");
+      links.forEach(function (link) {
+        var task = link.task;
+        var dep = link.dep;
+        var pred = incoming ? task : row;
+        var succ = incoming ? row : task;
+        var schedule = task ? deps.isSatisfied(dep, pred, succ) : null;
+        var number = task && numberMap[task.id];
+        var item = h("li.task-deps-item");
+        item.appendChild(PMS.vformat.depChip(dep, number, {
+          taskName: task ? task.title : t("deps.missingTask"),
+          broken: schedule === false,
+          done: !!task && deps.gateOpen(data, dep, pred),
+          onClick: task ? function () { PMS.modal.close(); PMS.taskDetail.open(task.id); } : null
+        }));
+        if (task) item.appendChild(h("span.u-muted", {
+          text: t(deps.gateOpen(data, dep, pred) ? "deps.gateMet" : "deps.gatePending")
+        }));
+        list.appendChild(item);
+      });
+      body.appendChild(h("section.stack", [h("h3", { text: t(key) }), list]));
+    }
+    section("deps.predecessor", predecessors.map(function (dep) { return { dep: dep, task: tasksById.get(dep.id) }; }), true);
+    section("deps.successor", successors, false);
+    PMS.modal.open({
+      title: t("deps.detailsFor", { task: row.title }),
+      content: body,
+      footer: [{ label: t("common.close"), onClick: PMS.modal.close }]
+    });
   }
 
   function cellDue(row) {

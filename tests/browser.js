@@ -220,7 +220,13 @@ const server = http.createServer((req,res)=>{
       await page.evaluate(() => document.getElementById('sidebar').classList.add('collapsed'));
       await page.locator('.task-layout-toggle').click();
     }
-    assert.ok((await page.locator('.dep-task-name').allTextContents()).includes('Browser predecessor'));
+    const taskRow=page.locator('.vt-row[data-id="'+task+'"]');
+    const dependencyButton=taskRow.locator('.task-deps-button');
+    const rowBox=await taskRow.boundingBox(), depBox=await dependencyButton.boundingBox();
+    assert.ok(depBox && depBox.y>=rowBox.y && depBox.y+depBox.height<=rowBox.y+rowBox.height,'dependency control fits the table row in '+lang);
+    await dependencyButton.click();
+    assert.ok((await page.locator('.modal .dep-task-name').allTextContents()).includes('Browser predecessor'));
+    await page.locator('.modal-footer button').last().click();
     await page.evaluate(()=>PMS.router.navigate('/tasks/gantt'));
     assert.ok((await page.locator('.gantt-links path title').allTextContents()).some(text=>text.includes('Browser predecessor')));
   }

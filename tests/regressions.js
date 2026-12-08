@@ -1483,3 +1483,29 @@ test('Tasks defaults to created work before assigned work and includes both subt
   off();
  } finally {dom.window.close();}
 });
+
+test('task dependency cells distinguish blocked starts from blocked completion and show linked tasks in the dialog', () => {
+ const {dom,w,p}=appFixture();
+ try {
+  const pred=p.repos.tasks.add({title:'Predecessor'});
+  const start=p.repos.tasks.add({title:'Start constrained',dependencies:[{id:pred.id,type:'FS'}]});
+  const finish=p.repos.tasks.add({title:'Finish constrained',dependencies:[{id:pred.id,type:'FF'}]});
+  const root=w.document.getElementById('view-root');
+  const off=p.registry.getView('tasks').render(root);
+  function button(task) { return root.querySelector('[data-id="'+task.id+'"] .task-deps-button'); }
+  assert.equal(button(start).textContent,p.i18n.t('deps.startHeld'));
+  assert.equal(button(finish).textContent,p.i18n.t('deps.finishHeld'));
+  button(finish).click();
+  assert.match(p.modal.body.textContent,/Predecessor/);
+  assert.match(p.modal.body.textContent,/Finish to finish/);
+  assert.match(p.modal.body.textContent,/Work requirement pending/);
+  p.modal.close();
+  assert.equal(p.repos.tasks.setStatus(finish.id,'inprogress').error,undefined);
+  assert.equal(p.repos.tasks.setStatus(finish.id,'done').error,'blocked');
+  p.repos.tasks.setStatus(pred.id,'done');
+  off();
+  const offAfter=p.registry.getView('tasks').render(root);
+  assert.equal(button(finish).textContent,p.i18n.t('deps.linkCount',{n:1}));
+  offAfter();
+ } finally {dom.window.close();}
+});

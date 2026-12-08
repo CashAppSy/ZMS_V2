@@ -255,6 +255,12 @@
     },
     calendar: { title: "التقويم", month: "شهري", week: "أسبوعي", dayEvents: "مهمة" },
     deps: {
+      startHeld: "البدء محجوب",
+      finishHeld: "الإكمال محجوب",
+      linkCount: "الروابط ({n})",
+      detailsFor: "تبعيات {task}",
+      gateMet: "شرط العمل مستوفى",
+      gatePending: "شرط العمل معلّق",
       existingOffset: "مهلة محفوظة سابقًا: {days} يوم. حُفظت لحماية الرابط؛ أزل الاعتمادية وأضفها مجددًا لإلغاء المهلة.",
       searchTask: "ابحث باسم المهمة أو رقمها أو الركيزة",
       remove: "إزالة الاعتمادية",

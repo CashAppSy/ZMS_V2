@@ -260,6 +260,12 @@
       title: "Calendar", month: "Month", week: "Week", dayEvents: "tasks"
     },
     deps: {
+      startHeld: "Start blocked",
+      finishHeld: "Completion blocked",
+      linkCount: "Links ({n})",
+      detailsFor: "Dependencies for {task}",
+      gateMet: "Work requirement met",
+      gatePending: "Work requirement pending",
       existingOffset: "Existing scheduling offset: {days} days. Kept to preserve this link; remove and re-add the dependency to reset it.",
       searchTask: "Search by task name, number or pillar",
       remove: "Remove dependency",
