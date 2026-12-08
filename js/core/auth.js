@@ -581,11 +581,11 @@
   // Re-verifies a cloud admin's session by asking Firebase to reauthenticate
   // the signed-in user with the supplied password. Resolves true only on a
   // genuine Firebase-verified success; also refreshes the recent-login stamp.
-  function reauthCloudSession(raw) {
+  function reauthCloudSession(raw, uid) {
     if (!(PMS.cloudsync && PMS.cloudsync.auth)) return Promise.resolve(false);
     return PMS.cloudsync.auth().then(function (auth) {
       var cu = auth ? auth.currentUser : null;
-      if (!cu || !cu.email) return false;
+      if (!cu || !cu.email || (uid && cu.uid !== uid)) return false;
       var provider = window.firebase && window.firebase.auth && window.firebase.auth.EmailAuthProvider;
       if (!provider) return false;
       return cu.reauthenticateWithCredential(provider.credential(cu.email, raw))
@@ -598,25 +598,32 @@
   // whether the session is local (hash) or cloud-backed (Firebase). Nothing runs
   // on a wrong/cancelled password. The fresh token is cleared right after onOk
   // so every action requires its own confirmation.
-  function confirmSensitive(onOk) {
+  function confirmSensitive(onOk, askUsername) {
     var u = currentUser();
     if (!u || u.role !== "admin") {
       if (PMS.toast && PMS.toast.show) PMS.toast.show(PMS.i18n.t("confirm.sensitiveForbidden"), "error");
       return;
     }
-    var isCloud = !!(u.passwordHash && String(u.passwordHash).indexOf("cloud::") === 0);
+    var isCloud = !!(u.cloudUid || (u.passwordHash && String(u.passwordHash).indexOf("cloud::") === 0));
     if (!(PMS.i18n && PMS.modal && PMS.dom)) {
       // UI layer not present (edge/remote call): never auto-grant, refuse loudly.
       if (PMS.toast && PMS.toast.show) PMS.toast.show(PMS.i18n.t("confirm.sensitiveRequired"), "error");
       return;
     }
     var h = PMS.dom.h;
-    var pw = h("input", { type: "password", name: "pw", placeholder: "••••••••", required: true, attrs: { autocomplete: "current-password" } });
+    var pw = h("input", { id: "sensitive-password", type: "password", name: "pw", placeholder: "••••••••", required: true, attrs: { autocomplete: "current-password" } });
     pw.classList.add("input");
     pw.classList.add("input-block");
     var wrap = h("div.field");
-    wrap.appendChild(h("label.form-label", { text: PMS.i18n.t("confirm.adminReauth") }));
+    var username;
+    if (askUsername) {
+      username = h("input.input.input-block", { id: "sensitive-username", name: "username", required: true, attrs: { autocomplete: "username" } });
+      wrap.appendChild(h("label.form-label", { attrs: { for: "sensitive-username" }, text: PMS.i18n.t("auth.username") }));
+      wrap.appendChild(username);
+    }
+    wrap.appendChild(h("label.form-label", { attrs: { for: "sensitive-password" }, text: PMS.i18n.t("confirm.adminReauth") }));
     wrap.appendChild(pw);
+    var verifying = false;
     PMS.modal.open({
       title: PMS.i18n.t("confirm.title"),
       content: wrap,
@@ -625,13 +632,25 @@
         {
           label: PMS.i18n.t("confirm.continue"), class: "btn-primary",
           onClick: function () {
+            if (verifying) return;
             var done = function (ok) {
+              verifying = false;
+              if (!wrap.isConnected) return;
+              var current = currentUser();
+              if (!current || current.role !== "admin" || current.id !== u.id || current.cloudUid !== u.cloudUid) return;
               if (!ok) { PMS.toast.show(PMS.i18n.t("auth.invalidCredentials"), "error"); return; }
               PMS.modal.close();
               markFreshAdmin();
               try { onOk(); } finally { sensitiveFresh = false; }
             };
-            if (isCloud) reauthCloudSession(pw.value).then(done);
+            if (!pw.value || (username && (!username.value.trim() || username.value.trim().toLowerCase() !== String(u.username || "").toLowerCase()))) {
+              done(false);
+              return;
+            }
+            if (isCloud) {
+              verifying = true;
+              reauthCloudSession(pw.value, u.cloudUid).then(done);
+            }
             else done(!!reauthenticateAdmin(pw.value));
           }
         }

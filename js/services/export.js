@@ -73,6 +73,7 @@
     if (!check.valid) return { ok: false, error: check.reason };
 
     if (mode === "replace") {
+      if (PMS.cloudsync?.requiresCloudConfirmation()) return { ok: false, error: "import-cloud-confirmation-required" };
       var migrated = PMS.migrations.migrate(obj);
       // Never wipe accounts with a file that lacks users.
       if (!migrated.users || !migrated.users.length) migrated.users = U.deepClone(PMS.store.data.users || []);
@@ -112,6 +113,35 @@
     return { ok: true, records: obj.tasks.length };
   }
 
+  function replaceImportedJSON(obj) {
+    if (!validateImport(obj).valid) return Promise.reject(new Error("import-invalid"));
+    var collections = ["projects", "tasks", "meetings", "subtasks", "departments", "people",
+      "taskStatuses", "projectStatuses", "priorities", "customFieldDefs", "savedFilters"];
+    if (collections.some(function (name) {
+      if (obj[name] === undefined) return false;
+      var ids = new Set();
+      return !Array.isArray(obj[name]) || obj[name].some(function (row) {
+        var id = row?.id;
+        if (typeof id !== "string" || !id.trim() || /\//.test(id) || id === "." || id === ".." ||
+            (collections.indexOf(name) < 4 && id === "data") || ids.has(id)) return true;
+        ids.add(id);
+        return false;
+      });
+    })) return Promise.reject(new Error("import-invalid"));
+    var data = PMS.migrations.migrate(U.deepClone(obj));
+    var live = PMS.store.data;
+    data.users = U.deepClone(live.users || []);
+    data.accountEvents = U.deepClone(live.accountEvents || []);
+    PMS.store.ensureShape(data);
+    if (PMS.auth.currentUser()?.cloudUid) return PMS.cloudsync.replaceFromImport(data);
+    if (!PMS.auth.canDelete() || !PMS.auth.consumeFreshAdmin()) {
+      return Promise.reject(new Error("import-not-authorized"));
+    }
+    data.meta = Object.assign({}, data.meta, { updatedAt: U.nowISO() });
+    PMS.store.setData(data);
+    return Promise.resolve(true);
+  }
+
   function mergeArray(destination, key, sourceObj, factory) {
     var source = sourceObj[key] || [];
     var existing = destination[key];
@@ -132,6 +162,7 @@
     exportAllJSON: exportAllJSON,
     validateImport: validateImport,
     importJSON: importJSON,
+    replaceImportedJSON: replaceImportedJSON,
     sanitize: sanitizeDataForExport,
     print: print
   };

@@ -380,7 +380,7 @@
           if (ok) PMS.toast.show(t("cloud.pushDone"), "success");
           else PMS.toast.show(t("cloud.pushFail"), "error");
         });
-      });
+      }, true);
     } } }));
     actions.appendChild(h("button.btn.btn-sm.btn-ghost", { text: t("cloud.pullNow"), on: { click: function () { PMS.auth.confirmSensitive(function () { pullModal(); }); } } }));
     b.appendChild(actions);
@@ -530,38 +530,29 @@
       var reader = new FileReader();
       reader.onload = function () { doImport(reader.result); };
       reader.readAsText(f);
+      fileInput.value = "";
     });
     return row;
   }
 
-  // ZMS-R15: destructive admin actions re-confirm the admin password first
-  // (cloud admins pass through their Firebase session — no local password to
-  // check). Non-admins are already blocked by requireDelete() at the call sites.
-  function confirmAdmin(onOk) {
-    var u = PMS.auth.currentUser();
-    var localVerifiable = u && !(u.passwordHash && String(u.passwordHash).indexOf("cloud::") === 0);
-    if (!localVerifiable) { onOk(); return; }
-    var pw = h("input", { type: "password", name: "pw", placeholder: "••••••••", required: true, attrs: { autocomplete: "current-password" } });
-    pw.classList.add("input");
-    pw.classList.add("input-block");
-    var wrap = h("div.field");
-    wrap.appendChild(h("label.form-label", { text: t("confirm.adminReauth") }));
-    wrap.appendChild(pw);
-    PMS.modal.open({
-      title: t("confirm.title"),
-      content: wrap,
-      footer: [
-        { label: t("common.cancel"), onClick: function () { PMS.modal.close(); } },
-        {
-          label: t("confirm.continue"), class: "btn-primary",
-          onClick: function () {
-            if (!PMS.auth.reauthenticateAdmin(pw.value)) { PMS.toast.show(t("auth.invalidCredentials"), "error"); return; }
-            PMS.modal.close();
-            onOk();
-          }
-        }
-      ]
-    });
+  function confirmImportReplace(obj, handle) {
+    PMS.modal.close();
+    PMS.auth.confirmSensitive(function () {
+      var cloud = !!PMS.auth.currentUser()?.cloudUid;
+      PMS.exportService.replaceImportedJSON(obj).then(function (ok) {
+        if (!ok) return;
+        if (handle) PMS.fileStorage.adopt(handle);
+        PMS.store.flush();
+        PMS.toast.show(t(cloud ? "export.importCloudOk" : "export.importOk", { n: obj.tasks.length }), "success");
+        if (PMS.router.handle) PMS.router.handle();
+      }).catch(function (error) {
+        var message = error.message === "import-too-large" ? "export.importTooLarge"
+          : error.message === "import-cloud-changed" ? "export.importCloudChanged"
+          : error.message === "import-subtask-parent" ? "export.importSubtaskParent"
+          : error.message === "import-invalid" ? "export.importInvalid" : "export.importCloudFailed";
+        PMS.toast.show(t(message), "error");
+      });
+    }, true);
   }
 
   function doImport(text) {
@@ -573,17 +564,12 @@
     PMS.modal.open({
       title: t("settings.importTitle"),
       size: "sm",
-      content: h("p", { text: t("settings.importMode") }),
+      content: h("p", { text: t(PMS.auth.currentUser()?.cloudUid ? "settings.cloudImportConfirm" : "settings.importMode") }),
       footer: [
         { label: t("common.cancel"), onClick: function () { PMS.modal.close(); } },
         { label: t("settings.merge"), onClick: function () { PMS.exportService.importJSON(obj, "merge"); PMS.modal.close(); } },
         { label: t("settings.replace"), class: "btn-danger", onClick: function () {
-          PMS.modal.close();
-          confirmAdmin(function () {
-            PMS.exportService.importJSON(obj, "replace");
-            PMS.toast.show(t("settings.restore") + " ✓", "success");
-            render(document.getElementById("view-root"));
-          });
+          confirmImportReplace(obj);
         } }
       ]
     });
@@ -683,11 +669,11 @@
       PMS.modal.open({
         title: t("settings.importTitle"),
         size: "sm",
-        content: h("p", { text: t("settings.fileImportConfirm") }),
+        content: h("p", { text: t(PMS.auth.currentUser()?.cloudUid ? "settings.cloudImportConfirm" : "settings.fileImportConfirm") }),
         footer: [
           { label: t("common.cancel"), onClick: function () { PMS.modal.close(); } },
           { label: t("settings.merge"), onClick: function () { doOpenImport(res.handle, obj, "merge"); } },
-          { label: t("settings.replace"), class: "btn-danger", onClick: function () { doOpenImport(res.handle, obj, "replace"); } }
+          { label: t("settings.replace"), class: "btn-danger", onClick: function () { confirmImportReplace(obj, res.handle); } }
         ]
       });
     }).catch(function (e) {

@@ -1864,6 +1864,122 @@
 
   /* ---------------- push (local -> cloud) ---------------- */
   var pushQueue = Promise.resolve();
+  var replacingImport = false;
+
+  // An explicit import replaces shared rows by ID. The regular uploader's
+  // three-way merge intentionally retains remote rows, so it cannot do this.
+  function replaceFromImport(data) {
+    var admin = identity();
+    if (!admin.isAdmin || !admin.cloudUid || !PMS.auth.consumeFreshAdmin() || replacingImport) {
+      return Promise.reject(new Error("import-not-authorized"));
+    }
+    if (!enabled || quotaBlocked()) return Promise.reject(new Error("import-cloud-unavailable"));
+    replacingImport = true;
+    clearTimeout(debounce);
+    debounce = null;
+    PMS.bus.emit("cloud:inflight", { busy: true, op: "push" });
+    var request = pushQueue.then(function () {
+      return authx().then(function (auth) {
+        if (auth?.currentUser?.uid !== admin.cloudUid || identity().cloudUid !== admin.cloudUid) {
+          throw new Error("import-not-authorized");
+        }
+        return stateRef().get({ source: "server" });
+      }).then(function (state) {
+        return Promise.all(RECORD_COLS.map(function (name) {
+          return recordCol(name).get({ source: "server" });
+        })).then(function (collections) {
+          return firestore.runTransaction(function (tx) {
+            var operations = [];
+            var replacement = {};
+            var clock = now();
+            var revision = PAGE_ID + ":" + Date.now() + ":" + (++journalSequence);
+            return Promise.all([tx.get(stateRef())].concat(WHOLE_COLS.map(function (name) {
+              return tx.get(colRef(name));
+            }))).then(function (snapshots) {
+              var currentState = snapshots[0];
+              if (!mirrorStore.equal(state.data(), currentState.data())) throw new Error("import-cloud-changed");
+              WHOLE_COLS.forEach(function (name, index) {
+                var previous = snapshots[index + 1].data();
+                var rows = replacement[name] = data[name];
+                if (!mirrorStore.equal(previous?.items, rows)) {
+                  operations.push({ name: name, id: "data", ref: colRef(name), next: { items: rows, updatedAt: clock } });
+                }
+              });
+              RECORD_COLS.forEach(function (name, index) {
+                var remote = new Map(), local = new Map();
+                collections[index].forEach(function (doc) { remote.set(doc.id, doc.data()); });
+                replacement[name] = data[name].map(function (row) {
+                  var existing = remote.get(row.id);
+                  var next = Object.assign({}, row);
+                  if (existing) {
+                    ["createdBy", "createdByName", "createdByPersonId", "createdByCloudUid"].forEach(function (key) {
+                      if (Object.prototype.hasOwnProperty.call(existing, key)) next[key] = existing[key];
+                      else delete next[key];
+                    });
+                    if (name === "subtasks" && next.taskId !== existing.taskId) throw new Error("import-subtask-parent");
+                  }
+                  if (!mirrorStore.equal(existing, next)) {
+                    next.updatedAt = clock;
+                    operations.push({ name: name, id: row.id, ref: recordRef(name, row.id), previous: existing, next: next });
+                  }
+                  local.set(row.id, next);
+                  return next;
+                });
+                remote.forEach(function (row, id) {
+                  if (!local.has(id)) operations.push({ name: name, id: id, ref: recordRef(name, id), previous: row });
+                });
+              });
+              // Keep document updates and the shared sync clock atomic.
+              if (operations.length > 499) throw new Error("import-too-large");
+              return Promise.all(operations.filter(function (op) { return RECORD_COLS.includes(op.name); }).map(function (op) {
+                return tx.get(op.ref).then(function (snapshot) {
+                  if (!mirrorStore.equal(snapshot.data(), op.previous)) throw new Error("import-cloud-changed");
+                });
+              })).then(function () {
+                if (!identity().isAdmin || identity().cloudUid !== admin.cloudUid || !enabled) throw new Error("import-not-authorized");
+                var changes = {};
+                operations.forEach(function (op) {
+                  if (op.next) tx.set(op.ref, op.next);
+                  else tx.delete(op.ref);
+                  (changes[op.name] || (changes[op.name] = [])).push(op.id);
+                });
+                writeClock(tx, currentState, clock, revision, changes);
+                return { rows: replacement, clock: clock, revision: revision };
+              });
+            });
+          });
+        });
+      }).then(function (result) {
+        confirmedWriteVersion++;
+        if (identity().cloudUid !== admin.cloudUid) return false;
+        var current = PMS.store.data;
+        var next = Object.assign({}, current, result.rows, {
+          meta: Object.assign({}, current.meta, { updatedAt: result.clock })
+        });
+        Object.keys(result.rows).forEach(function (name) {
+          var mirror = Object.create(null);
+          result.rows[name].forEach(function (row) { mirror[row.id] = recordTrack(name, row); });
+          setMirrorFor(name, mirror);
+        });
+        conflicts = {};
+        recentState = null;
+        journalRevision = result.revision;
+        lastPushed = Date.now();
+        lastPushError = lastPullError = lastError = null;
+        applying = true;
+        try { PMS.store.setData(next); }
+        finally { applying = false; }
+        PMS.bus.emit("cloud:state", { pushed: true });
+        return true;
+      });
+    }).finally(function () {
+      replacingImport = false;
+      PMS.bus.emit("cloud:inflight", { busy: false, op: "push" });
+    });
+    pushQueue = request.catch(function () {});
+    return request;
+  }
+
   function push() {
     var request = pushQueue.then(pushNow, pushNow);
     pushQueue = request.catch(function () {});
@@ -2021,7 +2137,7 @@
     var cachedBaseline = null;
     function read(ref) { return requireServer ? ref.get({ source: "server" }) : ref.get(); }
     var omitted = {}, pulledJournal = null, fullPull = false;
-    if (!enabled || quotaBlocked()) return Promise.resolve(false);
+    if (!enabled || quotaBlocked() || replacingImport) return Promise.resolve(false);
     PMS.bus.emit("cloud:inflight", { busy: true, op: "pull" });
     return waitForSignedIn().then(function (ok) {
       if (!ok) return null;
@@ -2145,7 +2261,7 @@
         return obj;
       });
     }).then(function (obj) {
-      if (!obj || versionAtStart !== confirmedWriteVersion || (requireServer && accountAtStart !== identity().cloudUid)) return false;
+      if (!obj || replacingImport || versionAtStart !== confirmedWriteVersion || (requireServer && accountAtStart !== identity().cloudUid)) return false;
       // Capture the RAW remote rows (before merging) so the per-record mirror
       // reflects what the CLOUD holds. Local edits kept by a merge must still
       // look "ahead" on the next push; a mirror built from the merged dataset
@@ -2331,7 +2447,7 @@
   }
 
   function tick() {
-    if (!enabled || applying || polling || document.hidden || quotaBlocked()) return;
+    if (!enabled || applying || polling || replacingImport || document.hidden || quotaBlocked()) return;
     if (PMS.network && PMS.network.isOnline && !PMS.network.isOnline()) return;
     if (!PMS.store.initialized) return;
     var t = Date.now();
@@ -2643,6 +2759,7 @@
     disable: disable,
     boot: boot,
     push: push,
+    replaceFromImport: replaceFromImport,
     dataReplaced: dataReplaced,
     pull: pull,
     accountEvents: accountEvents,

@@ -67,8 +67,9 @@
       lastImport = now;
 
       duringImport = true;
-      PMS.exportService.importJSON(obj, "replace");
+      var result = PMS.exportService.importJSON(obj, "replace");
       duringImport = false;
+      if (!result.ok) return;
       PMS.toast.show(PMS.i18n.t("sync.synced"), "success");
       PMS.router.handle(); // re-render the current view immediately
     }).catch(function () { /* not bound / read failed: silently retry later */ });

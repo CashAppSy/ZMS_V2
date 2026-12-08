@@ -300,6 +300,45 @@ async function syncFixture(user={id:'admin',cloudUid:'admin',role:'admin',person
  await c.PMS.cloudsync.enable();
  return {c,p:c.PMS,documents,queries,writes,control,clock,mirror:c.PMS.syncMirror.create('pms-cloud-mirror'),poll:()=>{clock.now+=4000;return polls[polls.length-1]();},close:()=>c.PMS.cloudsync.disable()};
 }
+test('authenticated JSON replacement updates existing rows and removes rows absent from the file', async () => {
+ const {p, documents, control, close} = await syncFixture();
+ try {
+  const replacement = {
+   projects: [], meetings: [], subtasks: [], departments: [], people: [], taskStatuses: [],
+   projectStatuses: [], priorities: [], customFieldDefs: [], savedFilters: [],
+   tasks: [{id:'keep', title:'Imported title'}, {id:'new', title:'New task'}]
+  };
+  const state = {updatedAt:'2026-01-01', hasData:true};
+  documents.set('zms_meta/state', state);
+  documents.set('zms_tasks/keep', {id:'keep', title:'Old title', createdBy:'original-author'});
+  documents.set('zms_tasks/remove', {id:'remove', title:'Absent from import'});
+  documents.set('zms_activities/entry', {id:'entry'});
+  p.store.data.tasks = [{id:'keep', title:'Local old title'}];
+  p.auth.consumeFreshAdmin = () => false;
+  await assert.rejects(p.cloudsync.replaceFromImport(replacement), /import-not-authorized/);
+  p.auth.consumeFreshAdmin = () => true;
+  control.beforeQuery = () => { throw new Error('network blocked'); };
+  await assert.rejects(p.cloudsync.replaceFromImport(replacement), /network blocked/);
+  assert.equal(p.store.data.tasks[0].title, 'Local old title');
+  assert.equal(documents.get('zms_tasks/keep').title, 'Old title');
+  assert.deepEqual(documents.get('zms_meta/state'), state);
+  control.beforeQuery = null;
+  assert.equal(await p.cloudsync.replaceFromImport(replacement), true);
+  assert.equal(documents.get('zms_tasks/keep').title, 'Imported title');
+  assert.equal(documents.get('zms_tasks/keep').createdBy, 'original-author');
+  assert.equal(documents.get('zms_tasks/new').title, 'New task');
+  assert.equal(documents.has('zms_tasks/remove'), false);
+  assert.equal(documents.has('zms_activities/entry'), true);
+  assert.deepEqual(p.store.data.tasks.map(row => row.id), ['keep', 'new']);
+  assert.deepEqual(documents.get('zms_meta/state').syncJournal.batches[0].changes.tasks, ['keep', 'new', 'remove']);
+  const fresh = await syncFixture(undefined, documents);
+  try {
+   assert.equal(await fresh.p.cloudsync.loadConfirmedWorkspace(),true);
+   assert.deepEqual(fresh.p.store.data.tasks.map(row=>row.id).sort(),['keep','new']);
+  } finally { await fresh.close(); }
+ } finally { await close(); }
+});
+
 test('device registration refreshes a rejected Firebase installation credential once',async()=>{
  const {c,p,close}=await syncFixture();
  try {

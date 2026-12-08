@@ -276,6 +276,27 @@ const server = http.createServer((req,res)=>{
   await page.reload();await page.waitForFunction(()=>window.PMS&&PMS.store.initialized);
   assert.equal(await page.evaluate(id=>PMS.repos.tasks.get(id).title,task),'Edited browser task');
   assert.equal(await page.evaluate(()=>PMS.auth.currentUser().username),'browser-admin');
+  await page.setViewportSize({width:1280,height:720});
+  await page.evaluate(() => { PMS.i18n.setLang('en'); PMS.router.navigate('/settings'); });
+  await page.locator('.settings-nav button').nth(5).click();
+  const importFile = await page.evaluate(id => {
+    const data = PMS.exportService.sanitize(PMS.store.data);
+    data.tasks.find(row => row.id === id).title = 'Title from JSON';
+    data.users = [];
+    return JSON.stringify(data);
+  }, task);
+  await page.locator('.settings-body input[type=file]').setInputFiles({
+    name: 'workspace.json', mimeType: 'application/json', buffer: Buffer.from(importFile)
+  });
+  await page.getByRole('button', {name:'Replace', exact:true}).click();
+  await page.locator('#sensitive-username').fill('browser-admin');
+  await page.locator('#sensitive-password').fill('wrong-password');
+  await page.locator('.modal-footer button').last().click();
+  assert.equal(await page.evaluate(id=>PMS.repos.tasks.get(id).title,task),'Edited browser task');
+  await page.locator('#sensitive-password').fill('test-password');
+  await page.locator('.modal-footer button').last().click();
+  await page.waitForFunction(id => PMS.repos.tasks.get(id).title === 'Title from JSON', task);
+  assert.equal(await page.evaluate(() => PMS.auth.currentUser().username), 'browser-admin');
   assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);
   console.log('Browser checks passed: '+routes+' routes, 8 settings sections, task CRUD/undo/redo, typed dependency fields/guards/chips/Gantt in EN/AR, modal keyboard access, mobile EN/AR, IndexedDB reload and session persistence.');
  } finally {await browser.close();}
